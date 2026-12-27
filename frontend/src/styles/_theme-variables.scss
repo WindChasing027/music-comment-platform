@@ -1,0 +1,99 @@
+body {
+  &.light-blue {
+
+    --body-bg: linear-gradient(136.36deg, #333964 4.86%, #171A39 94.85%);
+    --widget-bg: rgba(0,0,0,.24);
+    --text-color: rgba(244,244,245, .6);
+    --input-bg: #3c4a8f;
+    --input-text: #e9ebf8;
+
+    &.theme {
+      &--light {
+        --body-bg: radial-gradient(farthest-side ellipse at 10% 0, #333867 20%, #17193B);
+        --widget-bg: rgba(0,0,0,.24);
+        --input-bg: #2a2158;
+
+      }
+
+      &--sea {
+        --body-bg: radial-gradient(farthest-side ellipse at 10% 0, #0A0417 20%, #0D1635);
+        --widget-bg: linear-gradient(135deg, #222231 0%, rgba(34, 33, 52, 0.78) 100%);
+        --sidebar-list-color: #222230;
+        --input-bg: #4b4d7f;
+
+      }
+      &--sky {
+        --body-bg: radial-gradient(farthest-side ellipse at 10% 0, #0A0417 20%, #0D1635);
+        --widget-bg: linear-gradient(135deg, #4B4E5F 0%, rgba(38, 40, 55, 0.87) 100%);
+        --sidebar-list-color: #25307E;
+        --input-bg: #33517e;
+
+      }
+      &--rain {
+        --body-bg: radial-gradient(farthest-side ellipse at 10% 0, #3846AA 20%, #0B0D2C);
+        --widget-bg: linear-gradient(135deg, rgba(101, 114, 207, 0.63) 0%, rgba(32, 38, 82, 0) 100%);
+        --sidebar-list-color: rgba(41, 85, 142, 0.5);
+        --input-bg: #4153c4;
+
+      }
+      &--middle {
+        --body-bg: linear-gradient(136.36deg, #3390C4 4.86%, #1D1252 94.85%);
+        --widget-bg: linear-gradient(172.98deg, rgba(255, 255, 255, 0.08) 1.49%, rgba(255, 255, 255, 0.0208) 99.64%);
+        --sidebar-list-color: rgba(41, 85, 142, 0.5);
+        --input-bg: #2e88c9;
+
+      }
+    }
+  }
+}
+
+// 输入框 / 下拉框：背景随主题色联动（相似但不同的色调），文字保持可读
+body.light-blue {
+  .form-control,
+  .form-select {
+    color-scheme: dark;
+  }
+
+  .form-control,
+  .form-select {
+    background-color: var(--input-bg);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: var(--input-text);
+  }
+
+  .form-control:focus,
+  .form-select:focus {
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border-color: rgba(255, 255, 255, 0.38);
+    box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.08);
+  }
+
+  .form-control::placeholder {
+    color: rgba(233, 235, 248, 0.45);
+    opacity: 1;
+  }
+
+  .form-control:disabled,
+  .form-select:disabled {
+    background-color: var(--input-bg);
+    opacity: 0.6;
+  }
+
+  // 数字输入框：恢复原生上下箭头（color-scheme: dark 下呈亮色）
+  .form-control[type='number'] {
+    appearance: auto;
+  }
+
+  // 下拉箭头：默认灰色在深色底上看不见 → 换亮色箭头
+  .form-select {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23e9ebf8' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  }
+
+  // 原生下拉弹层跟随主题（Chrome/Edge 支持对 option 着色）
+  .form-select option,
+  .form-control option {
+    background-color: var(--input-bg);
+    color: var(--input-text);
+  }
+}

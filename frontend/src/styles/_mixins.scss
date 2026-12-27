@@ -1,0 +1,90 @@
+/**
+ * Custom application mixins available through out the app
+ */
+
+// Generates single property classes
+// -------------------------
+@mixin property-variants($base, $property, $variants: ()) {
+  @each $size, $value in $variants {
+    @if $size == 'md' {
+      #{$base} {
+        #{$property}: $value;
+      }
+
+      #{$base}-n {
+        #{$property}: $value;
+      }
+    }
+
+    #{$base}-#{$size} {
+      #{$property}: $value;
+    }
+
+    #{$base}-n-#{$size} {
+      #{$property}: -$value;
+    }
+  }
+}
+
+// Common thumbnail properties
+// -------------------------
+@mixin thumb($parent, $size) {
+  #{$parent} {
+    width: $size;
+
+    > .glyphicon,
+    > .fa {
+      line-height: $size;
+    }
+  }
+}
+
+@mixin border-radius($radius) {
+  border-radius: $radius;
+}
+
+@mixin keyframes($name) {
+  @-webkit-keyframes #{$name} {
+    @content;
+  }
+
+  @keyframes #{$name} {
+    @content;
+  }
+}
+
+@mixin hover-focus() {
+  &:hover,
+  &:focus {
+    @content;
+  }
+}
+
+@mixin bg-variant($parent, $color, $ignore-warning: false) {
+  #{$parent} {
+    background-color: $color !important;
+  }
+  a#{$parent},
+  button#{$parent} {
+    :hover, :focus {
+      background-color: shade-color($color, 10) !important;
+    }
+  }
+}
+
+@mixin text-emphasis-variant($parent, $color, $ignore-warning: false) {
+  #{$parent} {
+    color: $color !important;
+  }
+  @if $emphasized-link-hover-darken-percentage != 0 {
+    a#{$parent} {
+      @include hover-focus() {
+        color: shade-color($color, $emphasized-link-hover-darken-percentage) !important;
+      }
+    }
+  }
+}
+
+@function theme-color($key: "primary") {
+  @return map-get($theme-colors, $key);
+}

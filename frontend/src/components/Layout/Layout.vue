@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { useLayoutStore } from '@/store/layout'
+
+import Sidebar from '@/components/Sidebar/Sidebar.vue'
+import Header from '@/components/Header/Header.vue'
+import Helper from '@/components/Helper/Helper.vue'
+
+import './Layout.scss'
+
+const route = useRoute()
+const layoutStore = useLayoutStore()
+const content = ref<HTMLElement | null>(null)
+
+// 路由 → 面包屑中文层级（与侧边栏分组保持一致；to 为空表示仅作分组展示、不可点击）
+const BREADCRUMB_MAP: Record<string, { text: string; to?: string }[]> = {
+  '/app/main/analytics': [
+    { text: '数据洞察' },
+    { text: '分析总览', to: '/app/main' },
+    { text: '总览热度榜' },
+  ],
+  '/app/main/rising': [
+    { text: '数据洞察' },
+    { text: '蹿升热评榜' },
+  ],
+  '/app/main/reply-tree': [
+    { text: '数据洞察' },
+    { text: '回复树' },
+  ],
+  '/app/main/ip-map': [
+    { text: '数据洞察' },
+    { text: 'IP 属地分布' },
+  ],
+  '/app/users': [
+    { text: '用户与采集' },
+    { text: '用户画像分层' },
+  ],
+  '/app/crawl/tasks': [
+    { text: '用户与采集' },
+    { text: '采集任务管理' },
+  ],
+  '/app/search-history': [
+    { text: '用户与采集' },
+    { text: '搜索历史与缓存' },
+  ],
+  '/app/profile': [
+    { text: '账户' },
+    { text: '用户基本信息' },
+  ],
+  '/app/profile/edit': [
+    { text: '账户' },
+    { text: '用户基本信息', to: '/app/profile' },
+    { text: '编辑资料' },
+  ],
+  '/app/profile/change-password': [
+    { text: '账户' },
+    { text: '用户基本信息', to: '/app/profile' },
+    { text: '修改密码' },
+  ],
+}
+
+const breadcrumbs = computed(() => {
+  const mapped = BREADCRUMB_MAP[route.path]
+  if (mapped) {
+    return mapped
+  }
+  // 兜底：未收录的路由按路径段展示
+  const parts = route.path.split('/').filter(Boolean)
+  let currentPath = ''
+  return parts.map(part => {
+    currentPath += '/' + part
+    return {
+      text: part.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' '),
+      to: currentPath
+    }
+  })
+})
+
+onMounted(() => {
+  // Initialize theme from store (reads localStorage and syncs store state)
+  layoutStore.initializeTheme()
+
+  if (content.value) {
+    content.value.addEventListener('animationend', () => {
+      content.value?.classList.remove('animated')
+      content.value?.classList.remove('fadeInUp')
+    })
+  }
+})
+</script>
+
+<template>
+  <div
+    :class="{
+      root: true,
+      'sidebar-right': layoutStore.sidebarPosition === 'right',
+      'sidebar-hidden': !layoutStore.sidebarVisible
+    }"
+  >
+    <Helper />
+    <Header />
+    <Sidebar v-if="layoutStore.sidebarVisible" />
+    <div
+      ref="content"
+      class="content animated fadeInUp"
+    >
+      <b-breadcrumb class="content-breadcrumb">
+        <b-breadcrumb-item
+          v-for="(crumb, index) in breadcrumbs"
+          :key="index"
+          :to="crumb.to"
+          :active="!crumb.to"
+        >
+          {{ crumb.text }}
+        </b-breadcrumb-item>
+      </b-breadcrumb>
+      <router-view v-slot="{ Component }">
+        <transition name="router-animation">
+          <component :is="Component" />
+        </transition>
+      </router-view>
+    </div>
+  </div>
+</template>
+
+<style src="./Layout.scss" lang="scss" />

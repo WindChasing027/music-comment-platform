@@ -1,0 +1,25 @@
+# ===== Python =====
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ===== Node =====
+node_modules/
+dist/
+
+# ===== 本地敏感配置（严禁提交真实密码）=====
+backend/.env
+
+# ===== 数据库备份（含业务数据）=====
+backend/backups/
+
+# ===== IDE / 工具 =====
+.trae/
+.vscode/
+.idea/
+*.swp
+
+# ===== OS =====
+Thumbs.db
+.DS_Store
