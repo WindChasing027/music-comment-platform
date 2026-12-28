@@ -128,10 +128,15 @@ import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import VChart from 'vue-echarts'
 import { setupEcharts } from './echartsSetup'
 import { musicApi, type RisingRow } from '@/api/music'
+import { useResourceFilterStore } from '@/store/resourceFilter'
+import { storeToRefs } from 'pinia'
 import * as mock from './mock'
 import { threads } from './mock'
 
 setupEcharts()
+
+const filterStore = useResourceFilterStore()
+const { selected: filterSelected } = storeToRefs(filterStore)
 
 const rows = ref<RisingRow[]>(mock.rising)
 const source = ref<'all' | 'auto' | 'manual'>('all')
@@ -139,6 +144,18 @@ const source = ref<'all' | 'auto' | 'manual'>('all')
 function threadName(threadId: string): string {
   return threads.find((t) => t.threadId === threadId)?.name ?? threadId
 }
+
+async function fetchRows() {
+  rows.value = await musicApi.rising(source.value, filterSelected.value)
+}
+
+onMounted(() => {
+  filterStore.loadOptions()
+  fetchRows()
+})
+
+watch(source, fetchRows)
+watch(filterSelected, fetchRows)
 
 const barOption = computed(() => ({
   tooltip: { trigger: 'axis' },
@@ -179,14 +196,6 @@ SELECT c.user_nickname, c.content,
 FROM pairs p JOIN comment c ON c.comment_id = p.comment_id
 WHERE p.is_current = 1 AND p.prev_liked IS NOT NULL
 ORDER BY likes_per_hour DESC LIMIT 10;`
-
-onMounted(async () => {
-  rows.value = await musicApi.rising(source.value)
-})
-
-watch(source, async (v) => {
-  rows.value = await musicApi.rising(v)
-})
 </script>
 
 <style src="../../styles/Dashboard.scss" lang="scss" />

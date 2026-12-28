@@ -138,6 +138,13 @@ def trend(thread_id):
 def rising():
     # source: all=统一查看 / auto=定时采集 / manual=手动采集
     source = request.args.get("source", "all")
+    tids = [t for t in request.args.get("thread_ids", "").split(",") if t]
+    tid_filter = ""
+    tid_params: tuple = ()
+    if tids:
+        placeholders = ",".join(["%s"] * len(tids))
+        tid_filter = f" WHERE v.thread_id IN ({placeholders})"
+        tid_params = tuple(tids)
     if source in ("auto", "manual"):
         rows = q("""
             SELECT v.*, COALESCE(p.name, s.name) AS resource_name
@@ -147,9 +154,9 @@ def rising():
             LEFT JOIN playlist p ON v.thread_id LIKE 'A_PL%%'
                  AND p.playlist_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
             LEFT JOIN song s     ON v.thread_id LIKE 'R_SO%%'
-                 AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
+                 AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED){tid_filter}
             ORDER BY v.likes_per_hour DESC LIMIT 20
-        """, (source,))
+        """.format(tid_filter=tid_filter), (source,) + tid_params)
     else:
         rows = q("""
             SELECT v.*, COALESCE(p.name, s.name) AS resource_name
@@ -157,9 +164,9 @@ def rising():
             LEFT JOIN playlist p ON v.thread_id LIKE 'A_PL%%'
                  AND p.playlist_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
             LEFT JOIN song s     ON v.thread_id LIKE 'R_SO%%'
-                 AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
+                 AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED){tid_filter}
             ORDER BY v.likes_per_hour DESC LIMIT 20
-        """)
+        """.format(tid_filter=tid_filter), tid_params)
     return jsonify(rows_clean(rows))
 
 
@@ -213,13 +220,20 @@ def reply_tree(comment_id):
 
 @app.get("/api/reply-hot")
 def reply_hot():
-    rows = q("""
-        SELECT comment_id, user_nickname,
+    tids = [t for t in request.args.get("thread_ids", "").split(",") if t]
+    where = ""
+    params = ()
+    if tids:
+        placeholders = ",".join(["%s"] * len(tids))
+        where = f" WHERE thread_id IN ({placeholders})"
+        params = tuple(tids)
+    rows = q(f"""
+        SELECT comment_id, user_nickname, thread_id,
                LEFT(content, 24) AS content_preview, reply_count AS reply_total,
                liked_count
-        FROM comment
+        FROM comment{where}
         ORDER BY reply_count DESC, liked_count DESC LIMIT 10
-    """)
+    """, params)
     return jsonify(rows_clean(rows))
 
 
@@ -284,13 +298,39 @@ def river(thread_id):
 # ====================== 8. 属地分布 ======================
 @app.get("/api/ip-dist")
 def ip_dist():
-    tid = request.args.get("thread_id")
-    if tid:
-        rows = q("SELECT thread_id, ip_location, comment_count FROM v_ip_distribution "
-                 "WHERE thread_id = %s AND ip_location <> '海外'", (tid,))
+    tid = request.args.get("thread_id", "")
+    tids = [t for t in tid.split(",") if t]
+    if tids:
+        placeholders = ",".join(["%s"] * len(tids))
+        rows = q(f"SELECT thread_id, ip_location, comment_count FROM v_ip_distribution "
+                 f"WHERE thread_id IN ({placeholders}) AND ip_location <> '海外'", tuple(tids))
     else:
         rows = q("SELECT thread_id, ip_location, comment_count FROM v_ip_distribution "
                  "WHERE ip_location <> '海外'")
+    return jsonify(rows_clean(rows))
+
+
+# ====================== 演唱会选址潜力（省份级聚合） ======================
+@app.get("/api/concert-potential")
+def concert_potential():
+    tids = [t for t in request.args.get("thread_ids", "").split(",") if t]
+    where = ""
+    params = ()
+    if tids:
+        placeholders = ",".join(["%s"] * len(tids))
+        where = f" AND thread_id IN ({placeholders})"
+        params = tuple(tids)
+    rows = q(f"""
+        SELECT ip_location,
+               COUNT(*)                      AS comment_count,
+               COALESCE(SUM(liked_count), 0) AS liked_total,
+               ROUND(AVG(sentiment_score), 4) AS avg_sentiment,
+               ROUND(COALESCE(SUM(sentiment_score >= 0.2)
+                     / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0), 4) AS pos_ratio
+        FROM comment
+        WHERE ip_location IS NOT NULL AND ip_location <> '' AND ip_location <> '海外'{where}
+        GROUP BY ip_location
+    """, params)
     return jsonify(rows_clean(rows))
 
 

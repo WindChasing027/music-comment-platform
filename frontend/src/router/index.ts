@@ -9,7 +9,6 @@ const RisingPage = () => import('@/pages/Music/Rising.vue')
 const ReplyTreePage = () => import('@/pages/Music/ReplyTree.vue')
 const IpMapPage = () => import('@/pages/Music/IpMap.vue')
 const TasksPage = () => import('@/pages/Music/Tasks.vue')
-const SearchHistoryPage = () => import('@/pages/Music/SearchHistory.vue')
 
 // 个人资料（账户下拉「用户基本信息」入口）
 const ProfilePage = () => import('@/pages/Profile/Profile.vue')
@@ -52,7 +51,6 @@ const routes: RouteRecordRaw[] = [
       { path: 'main/ip-map', name: 'IpMapPage', component: IpMapPage },
       // ============ 用户与采集 ============
       { path: 'crawl/tasks', name: 'TasksPage', component: TasksPage },
-      { path: 'search-history', name: 'SearchHistoryPage', component: SearchHistoryPage },
       // ============ 个人资料 ============
       { path: 'profile', name: 'ProfilePage', component: ProfilePage },
       { path: 'profile/edit', name: 'EditProfilePage', component: EditProfilePage },

@@ -11,7 +11,8 @@
 .widget {
   display: block;
   position: relative;
-  margin-bottom: $grid-gutter-width;
+  // 全站统一的 Widget 间距（与 IP 属地页分栏 gap: 16px 一致）
+  margin-bottom: 16px;
   padding: $widget-padding-vertical $widget-padding-horizontal;
   background: var(--widget-bg);
   border-radius: $widget-border-radius;

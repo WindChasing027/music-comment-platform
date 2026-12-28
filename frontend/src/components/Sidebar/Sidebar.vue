@@ -89,14 +89,6 @@ watch(() => route.fullPath, () => {
           index="crawl-tasks"
           is-header
         />
-        <NavLink
-          :active-item="activeItem"
-          header="搜索历史与缓存"
-          link="/app/search-history"
-          :icon-svg="sidebarIcons.extra"
-          index="search-history"
-          is-header
-        />
       </ul>
     </nav>
   </BCollapse>

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLayoutStore } from '@/store/layout'
 import { useAuthStore } from '@/store/auth'
+import ResourceFilter from './ResourceFilter.vue'
 import config from '@/config'
 import avatarImage from '@/assets/people/a5.jpg'
 
@@ -41,35 +42,7 @@ function logoutUser() {
     class="app-header d-print-none"
   >
     <BNavbarNav class="navbar-nav-mobile ms-auto">
-      <BNavForm class="d-sm-down-none me-3 d-flex align-items-center">
-        <BInputGroup class="input-group-transparent">
-          <BInputGroupText>
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="11" cy="11" r="8" />
-              <line
-                x1="21"
-                y1="21"
-                x2="16.65"
-                y2="16.65"
-              />
-            </svg>
-          </BInputGroupText>
-          <BFormInput
-            id="search-input"
-            class="input-transparent"
-            placeholder="Search Dashboard"
-          />
-        </BInputGroup>
-      </BNavForm>
+      <ResourceFilter />
       <BNavItemDropdown
         right
         menu-class="py-0"

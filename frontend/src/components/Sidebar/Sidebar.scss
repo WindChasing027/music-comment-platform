@@ -36,7 +36,8 @@
     position: fixed;
     left: 0;
     top: 0;
-    width: $sidebar-width;
+    width: var(--sidebar-width, #{$sidebar-width});
+    min-width: 60px;
     bottom: 0;
     z-index: 99;
   }
@@ -58,7 +59,9 @@
   font-size: 18px;
   width: 100%;
   font-weight: $font-weight-thin;
-  text-align: center;
+  // 与菜单内容块相同的对称百分比内边距：整块内容随侧边栏宽度保持居中，内部左对齐
+  padding: 0 10%;
+  text-align: left;
   text-transform: uppercase;
   transition: width $sidebar-transition-time ease-in-out;
 
@@ -84,12 +87,40 @@
 
 .nav {
   width: 100%;
-  padding: 30px 0 10px;
+  // 对称百分比内边距：内容块整体居中，内部元素左对齐
+  padding: 30px 10% 10px;
   flex-shrink: 0;
+  text-align: left;
+
+  // 一级菜单：图标+文字回到左对齐（图标已在文档流中，随文字移动）
+  :deep(.sidebar-link) {
+    justify-content: flex-start;
+    // 比 h5 标题往右缩进一点
+    padding-left: 14px;
+  }
+
+  :deep(.sidebar-link .icon) {
+    position: static;
+    transform: none;
+    flex-shrink: 0;
+    margin-right: 7px;
+  }
+
+  // 二级子菜单：缩进更深
+  :deep(.nav-link-nested > a) {
+    display: block;
+    padding-left: 28px;
+    text-align: left;
+  }
 }
 
 .navTitle {
-  margin: 35px 0 5px 11px;
+  display: block;
+  width: 100%;
+  margin: 35px 0 5px;
+  padding-left: 0;
+  padding-right: 0;
+  text-align: left;
   font-size: $font-size-larger !important;
   font-weight: $font-weight-thin !important;
   color: $text-color !important;

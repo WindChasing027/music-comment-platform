@@ -13,6 +13,30 @@ const route = useRoute()
 const layoutStore = useLayoutStore()
 const content = ref<HTMLElement | null>(null)
 
+// 侧边栏占比（%）：以拖拽把手为分界，默认 10%，浮动范围 10%~15%
+const sidebarPct = ref(clampPct(Number(localStorage.getItem('sidebarPct')) || 10))
+
+function clampPct(v: number): number {
+  return Math.min(15, Math.max(10, v))
+}
+
+function startSidebarDrag(e: PointerEvent) {
+  const onMove = (ev: PointerEvent) => {
+    sidebarPct.value = clampPct((ev.clientX / window.innerWidth) * 100)
+  }
+  const onUp = () => {
+    localStorage.setItem('sidebarPct', String(sidebarPct.value))
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    document.body.style.cursor = ''
+    document.body.style.userSelect = ''
+  }
+  document.body.style.cursor = 'col-resize'
+  document.body.style.userSelect = 'none'
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
 // 路由 → 面包屑中文层级（与侧边栏分组保持一致；to 为空表示仅作分组展示、不可点击）
 const BREADCRUMB_MAP: Record<string, { text: string; to?: string }[]> = {
   '/app/main/analytics': [
@@ -39,10 +63,6 @@ const BREADCRUMB_MAP: Record<string, { text: string; to?: string }[]> = {
   '/app/crawl/tasks': [
     { text: '用户与采集' },
     { text: '采集任务管理' },
-  ],
-  '/app/search-history': [
-    { text: '用户与采集' },
-    { text: '搜索历史与缓存' },
   ],
   '/app/profile': [
     { text: '账户' },
@@ -97,10 +117,18 @@ onMounted(() => {
       'sidebar-right': layoutStore.sidebarPosition === 'right',
       'sidebar-hidden': !layoutStore.sidebarVisible
     }"
+    :style="{ '--sidebar-width': sidebarPct + '%' }"
   >
     <Helper />
     <Header />
     <Sidebar v-if="layoutStore.sidebarVisible" />
+    <div
+      v-if="layoutStore.sidebarVisible"
+      class="sidebar-resize-handle"
+      :class="{ 'sidebar-right-handle': layoutStore.sidebarPosition === 'right' }"
+      title="按住拖动，调整导航栏宽度"
+      @pointerdown.prevent="startSidebarDrag"
+    />
     <div
       ref="content"
       class="content animated fadeInUp"

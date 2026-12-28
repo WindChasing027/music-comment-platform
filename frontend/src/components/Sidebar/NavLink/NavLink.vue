@@ -43,20 +43,19 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const layoutStore = useLayoutStore()
-const headerLinkWasClicked = ref(true)
+
+// 分组列表的展开状态：仅由点击分组标题驱动，路由跳转不会自动展开
+const expanded = ref(false)
 
 const fullIconName = computed(() => `fi ${props.iconName}`)
 const hasSvgIcon = computed(() => !!props.iconSvg)
 
-const isActive = computed(() => {
-  const activeItemStr = String(props.activeItem || '')
-  return activeItemStr.includes(props.index) && headerLinkWasClicked.value
-})
+// 分组高亮：当前路由属于该分组时，给分组标题加激活样式（不影响展开状态）
+const isChildActive = computed(() => String(props.activeItem || '').includes(props.index))
 
 function togglePanelCollapse(link: string) {
   layoutStore.changeSidebarActive(link as unknown as number)
-  headerLinkWasClicked.value = !headerLinkWasClicked.value ||
-    !String(props.activeItem || '').includes(props.index)
+  expanded.value = !expanded.value
 }
 </script>
 
@@ -136,7 +135,7 @@ function togglePanelCollapse(link: string) {
   >
     <a
       href="#"
-      :class="['d-flex', 'sidebar-link', { 'sidebar-link-active': isActive }]"
+      :class="['d-flex', 'sidebar-link', { 'sidebar-link-active': isChildActive }]"
       @click.prevent="togglePanelCollapse(link)"
     >
       <span
@@ -156,13 +155,13 @@ function togglePanelCollapse(link: string) {
         :class="'text-' + labelColor"
         class="ms-1 headerLabel"
       >{{ label }}</sup>
-      <div :class="{ caretWrapper: true, caretActive: isActive }">
+      <div :class="{ caretWrapper: true, caretActive: expanded }">
         <i class="fa fa-angle-right" />
       </div>
     </a>
     <BCollapse
       :id="'collapse' + index"
-      :visible="isActive"
+      :visible="expanded"
     >
       <ul class="sub-menu">
         <NavLink

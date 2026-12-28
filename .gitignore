@@ -23,3 +23,6 @@ backend/backups/
 # ===== OS =====
 Thumbs.db
 .DS_Store
+
+# ===== 前端环境配置模板（模板遗留，config.ts 已有默认值）=====
+frontend/.env

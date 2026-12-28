@@ -3,12 +3,10 @@
     <h1 class="page-title">
       IP 属地分布 <small>生成列提取 · 省份地图</small>
     </h1>
-    <BRow>
-      <BCol
-        xs="12"
-        lg="8"
-      >
+    <div class="split-layout">
+      <div class="split-left">
         <Widget
+          class="h-100"
           title="<h5>评论 <span class='fw-semi-bold'>来源省份</span></h5>"
           custom-header
           close
@@ -17,23 +15,15 @@
             ref="chartdiv"
             class="ip-map"
           />
-          <div class="d-flex align-items-center gap-2 mt-2 px-2">
-            <span class="text-muted small">筛选资源：</span>
-            <BFormSelect
-              v-model="selectedThread"
-              size="sm"
-              style="max-width: 320px"
-              :options="threadOptions"
-            />
+          <div class="text-muted small mt-2 px-2">
+            数据范围：{{ scopeText }}（在右上角「资源筛选」中勾选歌单 / 歌曲）
           </div>
         </Widget>
-      </BCol>
-      <BCol
-        xs="12"
-        lg="4"
-      >
+      </div>
+      <div class="split-right">
         <Widget
-          title="<h5>Top 10 <span class='fw-semi-bold'>省份</span></h5>"
+          class="h-100"
+          title="<h5>Top 15 <span class='fw-semi-bold'>省份</span></h5>"
           body-class="widget-table-overflow"
           custom-header
           close
@@ -49,7 +39,7 @@
               </thead>
               <tbody>
                 <tr
-                  v-for="row in top10"
+                  v-for="row in topList"
                   :key="row.ip_location"
                 >
                   <td class="fw-semi-bold">{{ row.ip_location }}</td>
@@ -67,64 +57,214 @@
             </table>
           </div>
         </Widget>
-        <Widget
-          class="mt-xlg"
-          title="<h5>数据 <span class='fw-semi-bold'>口径说明</span></h5>"
+      </div>
+    </div>
+
+    <Widget
+      class="mt-xlg"
+          title="<h5>演唱会选址 <span class='fw-semi-bold'>潜力榜</span></h5>"
+          body-class="widget-table-overflow"
           custom-header
+          close
         >
-          <ul class="text-muted ps-3 mb-3 small">
-            <li><code>ip_location</code> 是从 <code>raw_json</code> 提取的 STORED 生成列 + 索引，采集端零解析成本</li>
-            <li>普通评论返回省份，<b>热评（hotComments）的属地字段为空串</b>——已过滤空值，属地图存在轻微偏样，答辩需说明</li>
-            <li>港澳台按中国地区口径展示</li>
-          </ul>
-          <SqlSnippet
-            :sql="sql"
-            label="属地查询 SQL"
-          />
+          <div class="table-responsive">
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr class="text-muted">
+                  <th>#</th>
+                  <th>省份</th>
+                  <th>建议城市</th>
+                  <th>潜力指数</th>
+                  <th>评论量</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template
+                  v-for="(row, i) in potentialTop5"
+                  :key="row.ip_location"
+                >
+                  <tr
+                    class="potential-row"
+                    :title="'点击展开 ' + row.ip_location + ' 的各资源评论量'"
+                    @click="toggleProvince(row.ip_location)"
+                  >
+                    <td class="fw-semi-bold">{{ i + 1 }}</td>
+                    <td class="fw-semi-bold">
+                      {{ row.ip_location }}
+                      <i :class="expandedProvinces.includes(row.ip_location) ? 'la la-angle-up' : 'la la-angle-down'" />
+                    </td>
+                    <td>{{ cityOf(row.ip_location) }}</td>
+                    <td>
+                      {{ row.score.toFixed(2) }}
+                      <BProgress
+                        style="height: 5px"
+                        variant="primary"
+                        :value="pctOfScore(row.score)"
+                        :max="100"
+                      />
+                    </td>
+                    <td>{{ row.comment_count }}</td>
+                  </tr>
+                  <tr
+                    v-if="expandedProvinces.includes(row.ip_location)"
+                    class="province-detail-row"
+                  >
+                    <td
+                      colspan="5"
+                      class="province-detail"
+                    >
+                      <table class="table table-sm mb-0">
+                        <thead>
+                          <tr class="text-muted">
+                            <th>资源</th>
+                            <th>评论量</th>
+                            <th style="width: 45%">占该省比例</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr
+                            v-for="item in provinceDetail(row.ip_location)"
+                            :key="item.thread_id"
+                          >
+                            <td>{{ item.name }}</td>
+                            <td>{{ item.comment_count }}</td>
+                    <td>
+                      {{ item.pct }}%
+                      <BProgress
+                        style="height: 5px"
+                        variant="success"
+                        :value="item.pct"
+                        :max="100"
+                      />
+                    </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="text-muted small px-2 mt-2">
+            潜力指数 = 0.4·LN(1+评论量) + 0.3·LN(1+点赞总量) + 0.3·正面占比（与热度指数同口径）；
+            建议城市为省份对应的代表性举办地（属地数据仅到省级）
+          </div>
         </Widget>
-      </BCol>
-    </BRow>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount, useTemplateRef, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import Widget from '@/components/Widget/Widget.vue'
-import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import * as am5 from '@amcharts/amcharts5'
 import * as am5map from '@amcharts/amcharts5/map'
 import am5geodata_chinaLow from '@amcharts/amcharts5-geodata/chinaLow'
-import { musicApi } from '@/api/music'
+import { musicApi, type ConcertPotentialRow } from '@/api/music'
+import { useResourceFilterStore } from '@/store/resourceFilter'
 import * as mock from './mock'
 
 interface IpRow { thread_id: string; ip_location: string; comment_count: number }
 
+const filterStore = useResourceFilterStore()
+const { selected: selectedThreads } = storeToRefs(filterStore)
+
 const rows = ref<IpRow[]>(mock.ipDist)
-// 空串 = 全部资源
-const selectedThread = ref('')
+const potential = ref<ConcertPotentialRow[]>(mock.concertPotential())
+// 逐资源的原始行（未按省份聚合），用于潜力榜下钻
+const rawRows = ref<IpRow[]>([])
+// 当前展开的省份（支持多行同时展开，再次点击收起）
+const expandedProvinces = ref<string[]>([])
 
-const threadOptions = ref([
-  { value: '', label: '全部资源' },
-])
+function toggleProvince(province: string) {
+  expandedProvinces.value = expandedProvinces.value.includes(province)
+    ? expandedProvinces.value.filter((p) => p !== province)
+    : [...expandedProvinces.value, province]
+}
 
-const top10 = computed(() =>
-  [...rows.value].sort((a, b) => b.comment_count - a.comment_count).slice(0, 10),
+// 该省在各资源下的评论量拆分（真实采集数据，跟随全局筛选）
+function provinceDetail(province: string) {
+  const list = rawRows.value.filter((r) => r.ip_location === province)
+  const total = list.reduce((s, r) => s + r.comment_count, 0) || 1
+  return list
+    .map((r) => ({
+      thread_id: r.thread_id,
+      name: filterStore.options.find((o) => o.value === r.thread_id)?.label ?? r.thread_id,
+      comment_count: r.comment_count,
+      pct: Math.round((r.comment_count / total) * 100),
+    }))
+    .sort((a, b) => b.comment_count - a.comment_count)
+}
+
+const scopeText = computed(() =>
+  selectedThreads.value.length ? `已选 ${selectedThreads.value.length} 个资源` : '全部资源',
 )
 
+const topList = computed(() =>
+  [...rows.value].sort((a, b) => b.comment_count - a.comment_count).slice(0, 15),
+)
+
+// 潜力指数：与热度指数同口径 0.4·LN(1+评论量) + 0.3·LN(1+点赞) + 0.3·正面占比
+const potentialTop5 = computed(() =>
+  potential.value
+    .map((r) => ({
+      ...r,
+      score: 0.4 * Math.log(1 + r.comment_count)
+        + 0.3 * Math.log(1 + r.liked_total)
+        + 0.3 * Number(r.pos_ratio),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5),
+)
+
+const maxScore = computed(() => potentialTop5.value[0]?.score || 1)
+
+function pctOfScore(score: number): number {
+  return Math.round((score / maxScore.value) * 100)
+}
+
+// 省份 → 建议演唱会举办城市
+const cityMap: Record<string, string> = {
+  广东: '广州', 江苏: '南京', 浙江: '杭州', 四川: '成都', 山东: '济南',
+  河南: '郑州', 湖南: '长沙', 湖北: '武汉', 北京: '北京', 上海: '上海',
+  福建: '厦门', 陕西: '西安', 安徽: '合肥', 河北: '石家庄', 重庆: '重庆',
+  辽宁: '沈阳', 江西: '南昌', 云南: '昆明', 广西: '南宁', 天津: '天津',
+  贵州: '贵阳', 山西: '太原', 黑龙江: '哈尔滨', 吉林: '长春', 内蒙古: '呼和浩特',
+  甘肃: '兰州', 新疆: '乌鲁木齐', 海南: '三亚', 宁夏: '银川', 青海: '西宁',
+  西藏: '拉萨', 香港: '香港', 台湾: '台北', 澳门: '澳门',
+}
+
+function cityOf(province: string): string {
+  return cityMap[province] ?? '—'
+}
+
 function pct(row: IpRow): number {
-  const max = top10.value[0]?.comment_count || 1
+  const max = topList.value[0]?.comment_count || 1
   return Math.round((row.comment_count / max) * 100)
 }
 
-// 中文名 → amcharts geodata 英文名
+  // 中文名 → amcharts geodata 英文名
 const nameMap: Record<string, string> = {
   广东: 'Guangdong', 江苏: 'Jiangsu', 浙江: 'Zhejiang', 四川: 'Sichuan', 山东: 'Shandong',
   河南: 'Henan', 湖南: 'Hunan', 湖北: 'Hubei', 北京: 'Beijing', 上海: 'Shanghai',
   福建: 'Fujian', 陕西: 'Shaanxi', 安徽: 'Anhui', 河北: 'Hebei', 重庆: 'Chongqing',
-  辽宁: 'Liaoning', 江西: 'Jiangxi', 云南: 'Yunnan', 广西: 'Guangxi', 天津: 'Tianjin',
+  辽宁: 'Liaoning', 江西: 'Jiangxi', 云南: 'Yunnan', 广西: 'Guangxi Zhuang', 天津: 'Tianjin',
   贵州: 'Guizhou', 山西: 'Shanxi', 黑龙江: 'Heilongjiang', 吉林: 'Jilin', 内蒙古: 'Nei Mongol',
-  甘肃: 'Gansu', 新疆: 'Xinjiang', 海南: 'Hainan', 宁夏: 'Ningxia', 青海: 'Qinghai',
-  西藏: 'Xizang', 香港: 'Hong Kong', 台湾: 'Taiwan', 澳门: 'Macau',
+  甘肃: 'Gansu', 新疆: 'Xinjiang Uygur', 海南: 'Hainan', 宁夏: 'Ningxia Hui', 青海: 'Qinghai',
+  西藏: 'Xizang (Tibet)', 香港: 'Hong Kong', 台湾: 'Taiwan', 澳门: 'Macau',
+}
+
+// 英文名 → 中文名（含无数据省份，保证悬停提示统一显示中文）
+const cnNameMap: Record<string, string> = Object.fromEntries(
+  Object.entries(nameMap).map(([cn, en]) => [en, cn]),
+)
+
+// 深拷贝 geodata，把所有省份名替换为中文（包括台湾等无数据的省份）
+const chineseGeoData = JSON.parse(JSON.stringify(am5geodata_chinaLow))
+for (const feature of chineseGeoData.features) {
+  const cn = cnNameMap[feature.properties.name]
+  if (cn) feature.properties.name = cn
 }
 
 const chartdiv = useTemplateRef<HTMLDivElement>('chartdiv')
@@ -146,7 +286,7 @@ function renderMap() {
 
   polygonSeries = chart.series.push(
     am5map.MapPolygonSeries.new(root, {
-      geoJSON: am5geodata_chinaLow,
+      geoJSON: chineseGeoData,
     }),
   )
 
@@ -197,44 +337,148 @@ function disposeMap() {
   }
 }
 
-onMounted(async () => {
-  // 资源下拉选项来自真实总览数据
-  try {
-    const res = await musicApi.overview()
-    threadOptions.value = [
-      { value: '', label: '全部资源' },
-      ...res.rows.map((o) => ({ value: o.thread_id, label: o.name })),
-    ]
-  } catch {
-    threadOptions.value = [
-      { value: '', label: '全部资源' },
-      ...mock.overview.map((o) => ({ value: o.thread_id, label: o.name })),
-    ]
+// 多个资源的省份分布：后端按 thread_ids 过滤，前端按省份聚合
+function aggregate(lists: IpRow[][]): IpRow[] {
+  const map = new Map<string, number>()
+  for (const list of lists) {
+    for (const r of list) {
+      map.set(r.ip_location, (map.get(r.ip_location) || 0) + r.comment_count)
+    }
   }
-  rows.value = await musicApi.ipDist(selectedThread.value || undefined)
+  return [...map.entries()].map(([ip_location, comment_count]) => ({
+    thread_id: 'multi',
+    ip_location,
+    comment_count,
+  }))
+}
+
+async function fetchRows(): Promise<IpRow[]> {
+  const ids = selectedThreads.value.filter((v) => v)
+  // 统一走聚合：不选 = 全量结果聚合，避免 v_ip_distribution 按「资源×省份」分组的重复省份
+  const lists = ids.length
+    ? await Promise.all(ids.map((id) => musicApi.ipDist([id])))
+    : [await musicApi.ipDist()]
+  rawRows.value = lists.flat()
+  return aggregate(lists)
+}
+
+async function fetchPotential() {
+  potential.value = await musicApi.concertPotential(selectedThreads.value)
+}
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onWindowResize)
+  if (resizeTimer) clearTimeout(resizeTimer)
+  disposeMap()
+})
+
+// 窗口尺寸变化（含 Trae 预览切换）后重绘地图，保证画布与容器同步
+let resizeTimer: ReturnType<typeof setTimeout> | null = null
+function onWindowResize() {
+  if (resizeTimer) clearTimeout(resizeTimer)
+  resizeTimer = setTimeout(() => {
+    if (root) renderMap()
+  }, 250)
+}
+
+onMounted(async () => {
+  window.addEventListener('resize', onWindowResize)
+  filterStore.loadOptions()
+  rows.value = await fetchRows()
+  await fetchPotential()
   renderMap()
 })
 
-onBeforeUnmount(disposeMap)
-
-watch(selectedThread, async (id) => {
-  rows.value = await musicApi.ipDist(id || undefined)
+watch(selectedThreads, async () => {
+  rows.value = await fetchRows()
+  await fetchPotential()
   renderMap()
 })
-
-const sql = `-- ip_location 是 STORED 生成列：JSON_UNQUOTE(JSON_EXTRACT(raw_json, '$.ipLocation.location'))
-SELECT ip_location, COUNT(*) AS comment_count
-FROM comment
-WHERE thread_id = 'R_SO_4_1851652156'
-  AND ip_location IS NOT NULL AND ip_location <> ''
-GROUP BY ip_location
-ORDER BY comment_count DESC;  -- 命中 idx_ip_location 生成列索引`
 </script>
 
 <style lang="scss" scoped>
 .ip-map {
   width: 100%;
-  height: 460px;
+  height: auto;
+  min-height: 460px;
+  flex: 1;
   min-width: 320px;
+}
+
+/* 左右分栏（<lg 自动堆叠） */
+.split-layout {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.split-left {
+  flex: 0 0 66.67%;
+  min-width: 0;
+  display: flex;
+  // amCharts 画布是绝对定位的，容器变窄时尺寸可能未同步而溢出，
+  // 裁剪掉溢出部分，避免压住拖拽条和右栏（并吃掉鼠标事件）
+  overflow: hidden;
+
+  :deep(section.widget) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+
+  // 卡片内容区纵向撑满，地图自动填充剩余高度，消除底部空白
+  :deep(.widgetBody) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.split-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+
+  :deep(section.widget) {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  // 行高略增，让 Top15 内容自然撑满卡片，底部不留大片空白
+  :deep(.table-sm) {
+    th,
+    td {
+      padding-top: 0.45rem;
+      padding-bottom: 0.45rem;
+    }
+  }
+}
+
+@media (max-width: 991.98px) {
+  .split-layout {
+    flex-direction: column;
+  }
+
+  .split-left {
+    flex-basis: auto;
+  }
+}
+
+.potential-row {
+  cursor: pointer;
+}
+
+.potential-row:hover {
+  background: rgba(57, 121, 246, 0.06);
+}
+
+.province-detail {
+  background: rgba(57, 121, 246, 0.04);
+  padding: 8px 12px;
+
+  table {
+    margin-bottom: 0;
+  }
 }
 </style>

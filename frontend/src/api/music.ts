@@ -17,6 +17,11 @@ async function withFallback<T>(url: string, fallback: T | (() => T), params?: Re
   }
 }
 
+/** 全局资源筛选参数：逗号分隔的 thread_id 列表 */
+function threadIdsParam(threadIds?: string[]): Record<string, unknown> | undefined {
+  return threadIds?.length ? { thread_ids: threadIds.join(',') } : undefined
+}
+
 export const musicApi = {
   /** 总览榜 + 平台统计（v_resource_overview） */
   overview: () => withFallback('overview', { rows: mock.overview, summary: mock.summary }),
@@ -26,18 +31,27 @@ export const musicApi = {
     withFallback(`trend/${threadId}`, () => mock.trend(threadId, days), { days }),
 
   /** 蹿升热评榜（v_rising_comments，拉链表 + LAG；source=all/auto/manual） */
-  rising: (source: 'all' | 'auto' | 'manual' = 'all') =>
-    withFallback('rising', mock.rising, { source }),
+  rising: (source: 'all' | 'auto' | 'manual' = 'all', threadIds?: string[]) =>
+    withFallback('rising', mock.rising.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id)),
+      { source, ...threadIdsParam(threadIds) }),
 
   /** 回复树（递归 CTE） */
   replyTree: (commentId: number | string) => withFallback(`reply-tree/${commentId}`, mock.replyTree),
 
-  /** 被回复 Top */
-  replyHot: () => withFallback('reply-hot', mock.replyHot),
+  /** 被回复 Top（支持全局资源筛选） */
+  replyHot: (threadIds?: string[]) =>
+    withFallback('reply-hot', mock.replyHot.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id)),
+      threadIdsParam(threadIds)),
 
-  /** 属地分布（v_ip_distribution） */
-  ipDist: (threadId?: string) =>
-    withFallback('ip-dist', mock.ipDist.filter((r) => !threadId || r.thread_id === threadId), { thread_id: threadId }),
+  /** 属地分布（v_ip_distribution，支持多资源逗号分隔） */
+  ipDist: (threadIds?: string[]) =>
+    withFallback('ip-dist',
+      mock.ipDist.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id)),
+      threadIds?.length ? { thread_id: threadIds.join(',') } : undefined),
+
+  /** 演唱会选址潜力（省份级评论量/点赞/情感聚合） */
+  concertPotential: (threadIds?: string[]) =>
+    withFallback('concert-potential', mock.concertPotential(threadIds), threadIdsParam(threadIds)),
 
   /** 采集任务列表 */
   crawlTasks: () => withFallback('crawl/tasks', mock.crawlTasks),
@@ -75,9 +89,6 @@ export const musicApi = {
   createTask: (payload: { thread_id: string; task_type: 'full' | 'incremental' }) =>
     httpClient.post('crawl', payload).catch(() => ({ ok: true, mocked: true })),
 
-  /** 搜索历史 */
-  searchHistory: () => withFallback('history', mock.searchHistory),
-
   /** 指标字典 */
   metricDict: () => withFallback('query/metrics', mock.metricDict),
 
@@ -91,4 +102,4 @@ export const musicApi = {
   auditLog: () => withFallback('audit', mock.auditLog),
 }
 
-export type { OverviewRow, RisingRow, ReplyNode, CrawlTaskRow, CrawlTargetRow } from '@/pages/Music/mock'
+export type { OverviewRow, RisingRow, ReplyNode, CrawlTaskRow, CrawlTargetRow, ConcertPotentialRow } from '@/pages/Music/mock'

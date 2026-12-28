@@ -283,13 +283,13 @@
             >
               <tr
                 class="task-row"
-                :class="{ expanded: expandedTask === t.task_id }"
+                :class="{ expanded: expandedTasks.includes(t.task_id) }"
                 @click="toggleExpand(t)"
               >
                 <td class="text-center">
                   <i
                     class="la la-angle-down expand-icon"
-                    :class="{ rotated: expandedTask === t.task_id }"
+                    :class="{ rotated: expandedTasks.includes(t.task_id) }"
                   />
                 </td>
                 <td>#{{ t.task_id }}</td>
@@ -334,7 +334,7 @@
                 </td>
               </tr>
               <tr
-                v-if="expandedTask === t.task_id"
+                v-if="expandedTasks.includes(t.task_id)"
                 :key="`log-${t.task_id}`"
                 class="log-row"
               >
@@ -355,7 +355,6 @@
                         <th>获取</th>
                         <th>状态</th>
                         <th>耗时</th>
-                        <th>备注</th>
                         <th>时间</th>
                       </tr>
                     </thead>
@@ -372,9 +371,6 @@
                           </BBadge>
                         </td>
                         <td>{{ l.elapsed_ms }} ms</td>
-                        <td class="text-muted small">
-                          {{ l.message ?? '—' }}
-                        </td>
                         <td class="text-muted small">
                           {{ l.created_at }}
                         </td>
@@ -504,7 +500,7 @@ const schedule = ref({
 })
 
 // 任务状态机展开下钻
-const expandedTask = ref<number | null>(null)
+const expandedTasks = ref<number[]>([])
 const taskLogs = ref<Record<number, LogRow[]>>({})
 const logsLoading = ref(false)
 
@@ -576,11 +572,12 @@ function onWidgetClose(id: SectionId) {
 }
 
 async function toggleExpand(t: CrawlTaskRow) {
-  if (expandedTask.value === t.task_id) {
-    expandedTask.value = null
+  // 多行独立展开：再次点击同一行即收起，互不影响其他行
+  if (expandedTasks.value.includes(t.task_id)) {
+    expandedTasks.value = expandedTasks.value.filter((id) => id !== t.task_id)
     return
   }
-  expandedTask.value = t.task_id
+  expandedTasks.value = [...expandedTasks.value, t.task_id]
   if (!taskLogs.value[t.task_id]) {
     logsLoading.value = true
     try {

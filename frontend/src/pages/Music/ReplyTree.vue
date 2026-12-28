@@ -106,9 +106,14 @@ import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import VChart from 'vue-echarts'
 import { setupEcharts } from './echartsSetup'
 import { musicApi, type ReplyNode } from '@/api/music'
+import { useResourceFilterStore } from '@/store/resourceFilter'
+import { storeToRefs } from 'pinia'
 import * as mock from './mock'
 
 setupEcharts()
+
+const filterStore = useResourceFilterStore()
+const { selected: filterSelected } = storeToRefs(filterStore)
 
 const EMPTY_NODE: ReplyNode = {
   comment_id: 0, user_nickname: '—', content: '暂无数据', liked_count: 0, depth: 0, children: [],
@@ -117,6 +122,18 @@ const EMPTY_NODE: ReplyNode = {
 const tree = ref<ReplyNode>(EMPTY_NODE)
 const replyHot = ref(mock.replyHot)
 const selectedRoot = ref<number>(0)
+
+// 根评论下拉：优先用后端真实数据（被回复 Top → 点赞 Top，跟随全局资源筛选）
+async function fetchReplyHot() {
+  replyHot.value = await musicApi.replyHot(filterSelected.value)
+}
+
+onMounted(() => {
+  filterStore.loadOptions()
+  fetchReplyHot()
+})
+
+watch(filterSelected, fetchReplyHot)
 
 // 根评论下拉：优先用后端真实数据（被回复 Top → 点赞 Top）
 const rootOptions = computed(() =>
@@ -188,7 +205,7 @@ FROM reply_tree
 ORDER BY depth, comment_id;`
 
 onMounted(async () => {
-  replyHot.value = await musicApi.replyHot()
+  await fetchReplyHot()
   if (replyHot.value.length) {
     selectedRoot.value = replyHot.value[0].comment_id
     tree.value = await musicApi.replyTree(selectedRoot.value)
@@ -198,6 +215,14 @@ onMounted(async () => {
 watch(selectedRoot, async (id) => {
   if (id) {
     tree.value = await musicApi.replyTree(id)
+  }
+})
+
+// 筛选变化后若当前根评论不在列表里，自动切到新的第一条
+watch(filterSelected, async () => {
+  if (replyHot.value.length && !replyHot.value.some((r) => r.comment_id === selectedRoot.value)) {
+    selectedRoot.value = replyHot.value[0].comment_id
+    tree.value = await musicApi.replyTree(selectedRoot.value)
   }
 })
 </script>

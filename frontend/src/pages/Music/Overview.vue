@@ -111,7 +111,7 @@
               </thead>
               <tbody>
                 <tr
-                  v-for="row in rows"
+                  v-for="row in displayedRows"
                   :key="row.thread_id"
                 >
                   <td class="fw-semi-bold">
@@ -158,14 +158,26 @@ import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import VChart from 'vue-echarts'
 import { setupEcharts } from './echartsSetup'
 import { musicApi, type OverviewRow } from '@/api/music'
+import { useResourceFilterStore } from '@/store/resourceFilter'
+import { storeToRefs } from 'pinia'
 import * as mock from './mock'
 
 setupEcharts()
+
+const filterStore = useResourceFilterStore()
+const { selected: filterSelected } = storeToRefs(filterStore)
 
 const rows = ref<OverviewRow[]>(mock.overview)
 const summary = ref(mock.summary)
 const selectedThread = ref(mock.overview[0].thread_id)
 const trend = ref(mock.trend(selectedThread.value))
+
+// 全局资源筛选：只影响资源榜单与环形图，统计卡保持全平台口径
+const displayedRows = computed(() =>
+  filterSelected.value.length
+    ? rows.value.filter((r) => filterSelected.value.includes(r.thread_id))
+    : rows.value,
+)
 
 const threadOptions = ref(mock.overview.map((o) => ({ value: o.thread_id, label: o.name })))
 
@@ -199,7 +211,7 @@ const donutOption = computed(() => ({
     radius: ['45%', '70%'],
     center: ['50%', '45%'],
     label: { show: false },
-    data: rows.value.map((r) => ({ name: r.name, value: r.liked_total })),
+    data: displayedRows.value.map((r) => ({ name: r.name, value: r.liked_total })),
   }],
 }))
 
@@ -216,6 +228,7 @@ WHERE thread_id = 'R_SO_4_1851652156'
 ORDER BY stat_date;  -- 存储过程 proc_refresh_stats_daily + Event 每日 01:00 自动物化`
 
 onMounted(async () => {
+  filterStore.loadOptions()
   const res = await musicApi.overview()
   rows.value = res.rows
   summary.value = res.summary

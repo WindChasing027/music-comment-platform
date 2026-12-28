@@ -126,14 +126,13 @@ export const replyTree: ReplyNode = {
 
 // 被回复 Top（demo_queries 2.2）
 export const replyHot = [
-  { comment_id: 26696669, user_nickname: '云中有锦书', content_preview: '前奏一响，教室后排的风扇还在转…', reply_total: 9 },
-  { comment_id: 26696801, user_nickname: '阿卡姆uces', content_preview: '刮风这天我试过握着你手…', reply_total: 6 },
-  { comment_id: 26697012, user_nickname: '晚风商店', content_preview: '高考完的第三年，还是会在深夜…', reply_total: 4 },
+  { comment_id: 26696669, thread_id: 'A_PL_0_2933222749', user_nickname: '云中有锦书', content_preview: '前奏一响，教室后排的风扇还在转…', reply_total: 9 },
+  { comment_id: 26696801, thread_id: 'R_SO_4_186016', user_nickname: '阿卡姆uces', content_preview: '刮风这天我试过握着你手…', reply_total: 6 },
+  { comment_id: 26697012, thread_id: 'A_PL_0_2933222749', user_nickname: '晚风商店', content_preview: '高考完的第三年，还是会在深夜…', reply_total: 4 },
 ]
 
 // ---------- 属地分布（v_ip_distribution / GET /api/ip-dist） ----------
 export interface IpRow { thread_id: string; ip_location: string; comment_count: number }
-
 export const ipDist: IpRow[] = [
   { thread_id: 'A_PL_0_2933222749', ip_location: '广东', comment_count: 87 },
   { thread_id: 'A_PL_0_2933222749', ip_location: '江苏', comment_count: 63 },
@@ -170,6 +169,35 @@ export const ipDist: IpRow[] = [
   { thread_id: 'A_PL_0_2933222749', ip_location: '台湾', comment_count: 2 },
   { thread_id: 'A_PL_0_2933222749', ip_location: '澳门', comment_count: 1 },
 ]
+
+// ---------- 演唱会选址潜力（省份级聚合 / GET /api/concert-potential） ----------
+export interface ConcertPotentialRow {
+  ip_location: string
+  comment_count: number
+  liked_total: number
+  avg_sentiment: number
+  pos_ratio: number
+}
+
+/** mock 回退：从 ipDist 按资源筛选聚合派生（确定性伪随机，保证演示稳定）。
+ *  选中的资源在 mock 数据中不存在时退回全量，避免演示时出现空卡片 */
+export function concertPotential(threadIds?: string[]): ConcertPotentialRow[] {
+  const filtered = threadIds?.length
+    ? ipDist.filter((r) => threadIds.includes(r.thread_id))
+    : ipDist
+  const source = filtered.length ? filtered : ipDist
+  const map = new Map<string, number>()
+  for (const r of source) {
+    map.set(r.ip_location, (map.get(r.ip_location) || 0) + r.comment_count)
+  }
+  return [...map.entries()].map(([ip_location, comment_count]) => ({
+    ip_location,
+    comment_count,
+    liked_total: comment_count * 173,
+    avg_sentiment: Number((0.35 + (comment_count % 37) / 100).toFixed(4)),
+    pos_ratio: Number((0.5 + (comment_count % 23) / 100).toFixed(4)),
+  }))
+}
 
 // ---------- 定时采集配置（crawl_schedule / GET·POST /api/crawl/schedule） ----------
 export const crawlSchedule = {
@@ -235,26 +263,6 @@ export const crawlLogs = [
   { log_id: 398, task_id: 13, page_no: 4, got_count: 14, status: 'ok', message: '含 hotComments 6 条一并入库', elapsed_ms: 701, created_at: '2026-01-05 10:21:15' },
   { log_id: 397, task_id: 13, page_no: 3, got_count: 0, status: 'empty', message: '限速等待 1.5s 后重试成功', elapsed_ms: 2311, created_at: '2026-01-05 10:20:58' },
   { log_id: 396, task_id: 13, page_no: 2, got_count: 20, status: 'ok', message: null, elapsed_ms: 688, created_at: '2026-01-05 10:20:44' },
-]
-
-// ---------- 搜索历史（search_history / GET /api/history） ----------
-export interface SearchHistoryRow {
-  id: number
-  target_type: 'playlist' | 'song' | 'keyword'
-  target_id: number | null
-  keyword: string | null
-  name: string | null
-  searched_at: string
-  last_crawled_at: string | null
-  is_fresh: boolean
-}
-
-export const searchHistory: SearchHistoryRow[] = [
-  { id: 21, target_type: 'playlist', target_id: 2933222749, keyword: null, name: '华语经典永流传', searched_at: '2026-01-05 10:15:02', last_crawled_at: '2026-01-05 01:01:40', is_fresh: true },
-  { id: 20, target_type: 'song', target_id: 186016, keyword: null, name: '晴天 - 周杰伦', searched_at: '2026-01-05 09:48:33', last_crawled_at: '2026-01-04 21:02:11', is_fresh: true },
-  { id: 19, target_type: 'playlist', target_id: 7487805161, keyword: null, name: '深夜EMO急救站', searched_at: '2026-01-05 09:30:11', last_crawled_at: '2026-01-04 02:00:00', is_fresh: false },
-  { id: 18, target_type: 'song', target_id: 25906124, keyword: null, name: '起风了 - 买辣椒也用券', searched_at: '2026-01-04 22:10:47', last_crawled_at: '2026-01-04 15:03:22', is_fresh: false },
-  { id: 17, target_type: 'keyword', target_id: null, keyword: '爷青回', name: null, searched_at: '2026-01-04 21:55:08', last_crawled_at: null, is_fresh: false },
 ]
 
 // ---------- 指标字典（GET /api/query 的元数据） ----------
