@@ -40,6 +40,7 @@ export const summary = {
   total_comments: 1268,
   total_likes: 292950,
   total_users: 987,
+  total_resources: 4,
   avg_sentiment: 0.5312,
   fresh_resources: 2,
   stale_resources: 2,
@@ -126,9 +127,9 @@ export const replyTree: ReplyNode = {
 
 // 被回复 Top（demo_queries 2.2）
 export const replyHot = [
-  { comment_id: 26696669, thread_id: 'A_PL_0_2933222749', user_nickname: '云中有锦书', content_preview: '前奏一响，教室后排的风扇还在转…', reply_total: 9 },
-  { comment_id: 26696801, thread_id: 'R_SO_4_186016', user_nickname: '阿卡姆uces', content_preview: '刮风这天我试过握着你手…', reply_total: 6 },
-  { comment_id: 26697012, thread_id: 'A_PL_0_2933222749', user_nickname: '晚风商店', content_preview: '高考完的第三年，还是会在深夜…', reply_total: 4 },
+  { comment_id: 26696669, thread_id: 'A_PL_0_2933222749', user_nickname: '云中有锦书', content_preview: '前奏一响，教室后排的风扇还在转…', reply_total: 9, resource_name: '云音乐热歌榜' },
+  { comment_id: 26696801, thread_id: 'R_SO_4_186016', user_nickname: '阿卡姆uces', content_preview: '刮风这天我试过握着你手…', reply_total: 6, resource_name: '晴天' },
+  { comment_id: 26697012, thread_id: 'A_PL_0_2933222749', user_nickname: '晚风商店', content_preview: '高考完的第三年，还是会在深夜…', reply_total: 4, resource_name: '云音乐热歌榜' },
 ]
 
 // ---------- 属地分布（v_ip_distribution / GET /api/ip-dist） ----------

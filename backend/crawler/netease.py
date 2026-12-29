@@ -5,6 +5,9 @@ netease.py —— 采集端：评论入库 + 拉链表维护 + 用户冗余统�
 功能：
   1. fetch_comments(thread_id, pages)  —— weapi 加密接口优先，被反爬拦截时
      自动降级到公开 API（api/v1/resource/comments，limit/offset 翻页）
+  1.5 fetch_reply_chain              —— 官方时间线接口（api/comment/resource/comments/get）
+     补齐楼中楼完整回复链：主列表的 beReplied 只指向楼主，会把孙子链压平，
+     时间线的 beReplied 指向即时父评论，据此修正 reply_to_id 还原多层回复
   2. upsert_resource_meta              —— 同步歌单/歌曲元信息（名称/播放量等）
   3. upsert_comment / upsert_snapshot  —— 幂等入库 + SCD2 拉链维护
   4. refresh_user_stats                —— 用户冗余统计差值修正（定版方案）
@@ -46,6 +49,8 @@ DB = dict(host=DB_HOST, user=DB_USER, password=DB_PASSWORD,
 
 COMMENT_API = "https://music.163.com/weapi/v1/resource/comments/{thread_id}"
 COMMENT_API_PLAIN = "https://music.163.com/api/v1/resource/comments/{thread_id}"
+# 官方旧版评论时间线接口（扁平全量，beReplied=被回复的那条评论，可还原孙子链）
+COMMENT_TIMELINE_API = "https://music.163.com/api/comment/resource/comments/get"
 PLAYLIST_DETAIL_API = "https://music.163.com/api/playlist/detail"
 SONG_DETAIL_API = "https://music.163.com/api/song/detail/"
 PLAIN_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -126,6 +131,38 @@ def fetch_comments(thread_id: str, pages: int = 1, limit: int = 20):
             break
         time.sleep(1.2)  # 限速保护
     return all_items, hot_ids, page_counts
+
+
+def fetch_reply_chain(thread_id: str, limit: int = 20, max_pages: int = 30) -> list:
+    """拉取完整评论时间线（含全部楼中楼回复，beReplied=被回复的那条评论）。
+
+    weapi 主列表是楼层分组视角，回复型评论的 beReplied/parentCommentId 只指向
+    楼主，"回复-回复"的孙子链会被压平成楼主的直接回复；本通道（官方页面使用的
+    时间线接口）的 beReplied 指向即时父评论，是还原完整回复链的唯一可靠来源。
+    max_pages 限制翻页深度。注意：该接口 offset 上限约 200（实测 offset>=200
+    固定返回空），单次补采最多覆盖最新约 200 条评论。
+    """
+    rid = int(thread_id.rsplit("_", 1)[-1])
+    all_items: list = []
+    for page in range(1, max_pages + 1):
+        resp = requests.post(COMMENT_TIMELINE_API,
+                             data={"rid": rid, "threadId": thread_id,
+                                   "pageNo": page, "pageSize": limit,
+                                   "cursor": -1, "offset": (page - 1) * limit,
+                                   "orderType": 1},
+                             headers=PLAIN_HEADERS, timeout=15)
+        resp.raise_for_status()
+        data = resp.json().get("data") or {}
+        items = data.get("comments") or []
+        if not items:
+            break
+        all_items.extend(items)
+        total = data.get("totalCount") or 0
+        print(f"  chain page {page}: 获取 {len(items)} 条 (累计 {len(all_items)}/{total})")
+        if total and len(all_items) >= total:
+            break
+        time.sleep(1.2)
+    return all_items
 
 
 def fetch_resource_meta(thread_id: str) -> tuple[str, int, dict]:
@@ -297,7 +334,8 @@ def extract_keywords(conn, thread_id: str):
 
 def run(thread_id: str, pages: int = 1, source: str = "manual", task_id: int | None = None):
     """执行一次采集批次。source: auto=定时触发 / manual=手动触发；
-    task_id 由外部（Flask 手动采集）预创建时传入，内部不重复建任务。"""
+    task_id 由外部（Flask 手动采集）预创建时传入，内部不重复建任务。
+    主列表入库后追加时间线通道补采，还原楼中楼完整回复链（含孙子节点）。"""
     conn = pymysql.connect(**DB)
     with conn.cursor() as cur:
         upsert_resource_meta(cur, thread_id)
@@ -316,6 +354,12 @@ def run(thread_id: str, pages: int = 1, source: str = "manual", task_id: int | N
                 if upsert_comment(cur, it, thread_id, is_hot=it["commentId"] in hot_ids):
                     inserted += 1
                 upsert_snapshot(cur, it["commentId"], it.get("likedCount", 0), source=source)
+            # 完整回复链补采：时间线通道 beReplied=即时父评论，
+            # 修正 weapi 主列表把"回复-回复"压平到楼主的 reply_to_id
+            for cit in fetch_reply_chain(thread_id):
+                if upsert_comment(cur, cit, thread_id):
+                    inserted += 1
+                upsert_snapshot(cur, cit["commentId"], cit.get("likedCount", 0), source=source)
             for pno, got in enumerate(page_counts, start=1):
                 cur.execute("INSERT INTO crawl_log (task_id,page_no,got_count,status,elapsed_ms) "
                             "VALUES (%s,%s,%s,'ok',%s)", (task_id, pno, got, 900 + pno * 30))

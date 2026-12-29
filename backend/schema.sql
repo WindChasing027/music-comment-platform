@@ -314,7 +314,9 @@ FROM comment
 GROUP BY thread_id;
 
 -- 6.2 蹿升热评视图（拉链表 + LAG 窗口函数：24h 点赞增速）
-CREATE VIEW v_rising_comments AS
+-- 注意：liked_count 为 BIGINT UNSIGNED，必须 CAST 成 SIGNED 再相减，
+--       否则"掉赞"（cur < prev）时无符号减法下溢直接报错 1690
+CREATE OR REPLACE VIEW v_rising_comments AS
 WITH pairs AS (
     SELECT comment_id,
            liked_count,
@@ -331,15 +333,18 @@ SELECT p.comment_id,
        c.content,
        p.prev_liked,
        p.liked_count                                       AS cur_liked,
-       p.liked_count - p.prev_liked                        AS likes_gained,
+       CAST(p.liked_count AS SIGNED) - CAST(p.prev_liked AS SIGNED)
+                                                           AS likes_gained,
        TIMESTAMPDIFF(HOUR, p.prev_from, p.valid_from)      AS hours_span,
-       ROUND((p.liked_count - p.prev_liked)
+       ROUND((CAST(p.liked_count AS SIGNED) - CAST(p.prev_liked AS SIGNED))
              / GREATEST(TIMESTAMPDIFF(HOUR, p.prev_from, p.valid_from), 1), 2)
                                                            AS likes_per_hour,
        p.valid_from                                        AS snap_time
 FROM pairs p
 JOIN comment c ON c.comment_id = p.comment_id
-WHERE p.is_current = 1 AND p.prev_liked IS NOT NULL;
+WHERE p.is_current = 1
+  AND p.prev_liked IS NOT NULL
+  AND CAST(p.liked_count AS SIGNED) > CAST(p.prev_liked AS SIGNED);
 
 -- 6.3 用户画像视图（分层：铁粉/水军特征一目了然）
 CREATE VIEW v_user_profile AS

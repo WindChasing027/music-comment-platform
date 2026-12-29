@@ -98,6 +98,9 @@ def overview():
         SELECT (SELECT COUNT(*) FROM comment)                             AS total_comments,
                (SELECT COALESCE(SUM(liked_count),0) FROM comment)         AS total_likes,
                (SELECT COUNT(*) FROM user)                                AS total_users,
+               (SELECT COUNT(*) FROM (
+                    SELECT playlist_id FROM playlist
+                    UNION ALL SELECT song_id FROM song) t)                AS total_resources,
                (SELECT ROUND(AVG(sentiment_score),4) FROM comment
                  WHERE sentiment_score IS NOT NULL)                       AS avg_sentiment,
                (SELECT COUNT(*) FROM (
@@ -221,20 +224,36 @@ def reply_tree(comment_id):
 @app.get("/api/reply-hot")
 def reply_hot():
     tids = [t for t in request.args.get("thread_ids", "").split(",") if t]
-    where = ""
-    params = ()
+    conds, params = [], []
     if tids:
         placeholders = ",".join(["%s"] * len(tids))
-        where = f" WHERE thread_id IN ({placeholders})"
-        params = tuple(tids)
+        conds.append(f"c.thread_id IN ({placeholders})")
+        params.extend(tids)
+    kw = (request.args.get("q") or "").strip()
+    if kw:
+        conds.append("c.user_nickname LIKE %s")
+        params.append(f"%{kw}%")
+    where = (" WHERE " + " AND ".join(conds)) if conds else ""
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = min(50, max(1, request.args.get("per_page", 10, type=int)))
+    total = q(f"SELECT COUNT(*) AS n FROM comment c{where}", tuple(params))[0]["n"]
     rows = q(f"""
-        SELECT comment_id, user_nickname, thread_id,
-               LEFT(content, 24) AS content_preview, reply_count AS reply_total,
-               liked_count
-        FROM comment{where}
-        ORDER BY reply_count DESC, liked_count DESC LIMIT 10
-    """, params)
-    return jsonify(rows_clean(rows))
+        SELECT c.comment_id, c.user_nickname, c.thread_id,
+               LEFT(c.content, 24) AS content_preview,
+               LEFT(REPLACE(REPLACE(c.content, '\r', ''), '\n', ' '), 120) AS content_full,
+               c.reply_count AS reply_total,
+               c.liked_count,
+               COALESCE(p.name, s.name) AS resource_name
+        FROM comment c
+        LEFT JOIN playlist p ON c.thread_id LIKE 'A_PL%%'
+             AND p.playlist_id = CAST(SUBSTRING_INDEX(c.thread_id,'_',-1) AS UNSIGNED)
+        LEFT JOIN song s     ON c.thread_id LIKE 'R_SO%%'
+             AND s.song_id = CAST(SUBSTRING_INDEX(c.thread_id,'_',-1) AS UNSIGNED){where}
+        ORDER BY c.reply_count DESC, c.liked_count DESC
+        LIMIT %s OFFSET %s
+    """, tuple(params + [per_page, (page - 1) * per_page]))
+    return jsonify({"total": int(total), "page": page,
+                    "per_page": per_page, "rows": rows_clean(rows)})
 
 
 # ====================== 5. 口碑四象限（动态阈值） ======================
@@ -460,8 +479,12 @@ def _purge_target_data(thread_id: str, rtype: str, rid: int):
             cur.execute("DELETE cs FROM comment_snapshot cs "
                         "JOIN comment c ON c.comment_id = cs.comment_id WHERE c.thread_id=%s",
                         (thread_id,))
-            # 先删回复（自引用外键），再删主评论
-            cur.execute("DELETE FROM comment WHERE thread_id=%s AND reply_to_id IS NOT NULL",
+            # 自引用外键（fk_comment_reply）：先切断所有指向本线程评论的
+            # reply_to_id（含跨线程引用），再整体删除——否则多层"回复-回复"
+            # 链中父行先于子行被删会触发 1451 外键错误
+            cur.execute("UPDATE comment SET reply_to_id = NULL "
+                        "WHERE reply_to_id IN (SELECT comment_id FROM "
+                        "(SELECT comment_id FROM comment WHERE thread_id=%s) x)",
                         (thread_id,))
             cur.execute("DELETE FROM comment WHERE thread_id=%s", (thread_id,))
             cur.execute("DELETE FROM keyword_count WHERE thread_id=%s", (thread_id,))

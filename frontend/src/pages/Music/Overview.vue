@@ -46,18 +46,15 @@
           collapse
         >
           <div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
-            <BFormSelect
-              v-model="selectedThread"
-              size="sm"
-              style="max-width: 280px"
-              :options="threadOptions"
-            />
-            <span class="text-muted small">最近 30 天 · 数据来源 stats_daily（存储过程 + Event 每日 01:00 刷新）</span>
+            <span class="text-muted small">
+              跟随右上角「资源筛选」：选中 {{ trendResources.length }} 个资源，各画一条热度曲线 ·
+              最近 30 天 · 数据来源 stats_daily（存储过程 + Event 每日 01:00 刷新）
+            </span>
           </div>
           <VChart
             :option="trendOption"
             autoresize
-            style="height: 320px"
+            style="height: 480px"
           />
           <SqlSnippet
             class="mt-3"
@@ -73,8 +70,10 @@
       <BCol
         xs="12"
         lg="5"
+        class="d-flex"
       >
         <Widget
+          class="w-100 h-100 mb-0"
           title="<h5>点赞总量 <span class='fw-semi-bold'>构成</span></h5>"
           custom-header
           close
@@ -82,7 +81,7 @@
           <VChart
             :option="donutOption"
             autoresize
-            style="height: 300px"
+            style="height: 340px"
           />
         </Widget>
       </BCol>
@@ -91,8 +90,10 @@
       <BCol
         xs="12"
         lg="7"
+        class="d-flex"
       >
         <Widget
+          class="w-100 h-100 mb-0"
           title="<h5>资源 <span class='fw-semi-bold'>热度榜</span></h5>"
           body-class="widget-table-overflow"
           custom-header
@@ -169,8 +170,6 @@ const { selected: filterSelected } = storeToRefs(filterStore)
 
 const rows = ref<OverviewRow[]>(mock.overview)
 const summary = ref(mock.summary)
-const selectedThread = ref(mock.overview[0].thread_id)
-const trend = ref(mock.trend(selectedThread.value))
 
 // 全局资源筛选：只影响资源榜单与环形图，统计卡保持全平台口径
 const displayedRows = computed(() =>
@@ -179,37 +178,65 @@ const displayedRows = computed(() =>
     : rows.value,
 )
 
-const threadOptions = ref(mock.overview.map((o) => ({ value: o.thread_id, label: o.name })))
-
 const statCards = computed(() => [
-  { title: '评论总量', value: summary.value.total_comments, sub: `${summary.value.fresh_resources} 个资源新鲜`, subLabel: 'TTL < 24h', icon: 'la-comment text-success' },
-  { title: '点赞总量', value: summary.value.total_likes.toLocaleString(), sub: `${summary.value.stale_resources} 个资源待重采`, subLabel: 'TTL 过期', icon: 'la-heart text-danger' },
+  { title: '采集总量', value: summary.value.total_resources, sub: `${summary.value.fresh_resources} 个资源新鲜`, subLabel: 'TTL < 24h', icon: 'la-music text-success' },
+  { title: '评论总量', value: summary.value.total_comments, sub: `${summary.value.stale_resources} 个资源待重采`, subLabel: 'TTL 过期', icon: 'la-comment text-success' },
+  { title: '点赞总量', value: summary.value.total_likes.toLocaleString(), sub: '跨歌单/歌曲累计', subLabel: 'comment 表', icon: 'la-heart text-danger' },
   { title: '收录用户', value: summary.value.total_users, sub: '昵称脱敏入库', subLabel: 'user 表', icon: 'la-users text-info' },
-  { title: '平均情感分', value: summary.value.avg_sentiment.toFixed(2), sub: '词典 + 规则打标', subLabel: '[-1, 1]', icon: 'la-smile text-success' },
 ])
 
-const trendOption = computed(() => ({
-  tooltip: { trigger: 'axis' },
-  legend: { data: ['每日新增评论', '热度指数'] },
-  grid: { left: 48, right: 56, top: 40, bottom: 32 },
-  xAxis: { type: 'category', data: trend.value.dates },
-  yAxis: [
-    { type: 'value', name: '评论量' },
-    { type: 'value', name: '热度', position: 'right' },
-  ],
-  series: [
-    { name: '每日新增评论', type: 'bar', data: trend.value.comments, itemStyle: { color: '#3979f6' } },
-    { name: '热度指数', type: 'line', yAxisIndex: 1, data: trend.value.heat, smooth: true, itemStyle: { color: '#47822B' }, areaStyle: { opacity: 0.12 } },
-  ],
-}))
+// 歌单/歌曲归属配色：按 thread_id 稳定取色（与回复树页一致）
+const THREAD_COLORS = ['#3979f6', '#9d5ce6', '#e05a6d', '#2ea47a', '#da9734', '#3fb3e0', '#e38bb1']
+function threadColor(tid: string): string {
+  let h = 0
+  for (const ch of tid) h = (h * 31 + ch.charCodeAt(0)) % 997
+  return THREAD_COLORS[h % THREAD_COLORS.length]
+}
+
+// 热度趋势跟随顶部全局资源筛选：选中几个资源就画几条折线，未选则显示全部
+const trendMap = ref<Record<string, { dates: string[]; heat: number[] }>>({})
+const trendResources = computed(() =>
+  filterSelected.value.length ? filterSelected.value : rows.value.map((r) => r.thread_id),
+)
+
+async function fetchTrends() {
+  const ids = trendResources.value
+  const results = await Promise.all(ids.map((id) => musicApi.trend(id)))
+  const map: Record<string, { dates: string[]; heat: number[] }> = {}
+  ids.forEach((id, i) => {
+    map[id] = { dates: results[i].dates, heat: results[i].heat }
+  })
+  trendMap.value = map
+}
+
+const trendOption = computed(() => {
+  const ids = Object.keys(trendMap.value)
+  const dates = ids.length ? trendMap.value[ids[0]].dates : []
+  return {
+    tooltip: { trigger: 'axis' },
+    legend: { type: 'scroll', top: 0 },
+    grid: { left: 48, right: 56, top: 48, bottom: 32 },
+    xAxis: { type: 'category', data: dates },
+    yAxis: [{ type: 'value', name: '热度指数' }],
+    series: ids.map((id) => ({
+      name: rows.value.find((r) => r.thread_id === id)?.name ?? id,
+      type: 'line',
+      smooth: true,
+      data: trendMap.value[id].heat,
+      itemStyle: { color: threadColor(id) },
+      lineStyle: { width: 2 },
+    })),
+  }
+})
 
 const donutOption = computed(() => ({
   tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-  legend: { bottom: 0 },
+  // 图例 ≤8 个直接平铺全显示，超过 8 个才启用翻页式图例
+  legend: { bottom: 0, type: displayedRows.value.length > 8 ? 'scroll' : 'plain' },
   series: [{
     type: 'pie',
-    radius: ['45%', '70%'],
-    center: ['50%', '45%'],
+    radius: ['40%', '62%'],
+    center: ['50%', '42%'],
     label: { show: false },
     data: displayedRows.value.map((r) => ({ name: r.name, value: r.liked_total })),
   }],
@@ -232,19 +259,11 @@ onMounted(async () => {
   const res = await musicApi.overview()
   rows.value = res.rows
   summary.value = res.summary
-  if (res.rows.length) {
-    threadOptions.value = res.rows.map((o) => ({ value: o.thread_id, label: o.name }))
-    if (!res.rows.some((o) => o.thread_id === selectedThread.value)) {
-      selectedThread.value = res.rows[0].thread_id
-      trend.value = await musicApi.trend(selectedThread.value)
-    }
-  }
+  await fetchTrends()
 })
 
-// 切换资源时刷新趋势
-watch(selectedThread, async (id) => {
-  trend.value = await musicApi.trend(id)
-})
+// 全局资源筛选变化 → 趋势图重新按选中资源集合拉取
+watch(filterSelected, fetchTrends)
 </script>
 
 <style src="../../styles/Dashboard.scss" lang="scss" />

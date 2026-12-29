@@ -38,10 +38,16 @@ export const musicApi = {
   /** 回复树（递归 CTE） */
   replyTree: (commentId: number | string) => withFallback(`reply-tree/${commentId}`, mock.replyTree),
 
-  /** 被回复 Top（支持全局资源筛选） */
-  replyHot: (threadIds?: string[]) =>
-    withFallback('reply-hot', mock.replyHot.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id)),
-      threadIdsParam(threadIds)),
+  /** 被回复 Top（分页 + 用户名搜索，支持全局资源筛选） */
+  replyHot: (threadIds?: string[], page = 1, perPage = 10, q?: string) =>
+    withFallback('reply-hot', () => {
+      let all = mock.replyHot.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id))
+      if (q) all = all.filter((r) => r.user_nickname.toLowerCase().includes(q.toLowerCase()))
+      return {
+        total: all.length, page, per_page: perPage,
+        rows: all.slice((page - 1) * perPage, page * perPage),
+      }
+    }, { page, per_page: perPage, q: q?.trim() || undefined, ...threadIdsParam(threadIds) }),
 
   /** 属地分布（v_ip_distribution，支持多资源逗号分隔） */
   ipDist: (threadIds?: string[]) =>
