@@ -13,7 +13,7 @@ music-comment-platform/
 │   ├── start.sh         一键启动脚本（Linux/Mac）
 │   ├── crawler/         真实采集模块（weapi 纯 Python 加密，需 MUSIC_U 环境变量）
 │   └── requirements.txt Python 依赖清单
-└── frontend/            ← Vue3 前端（light-blue-vue 克隆 + 7 个业务页面）
+└── frontend/            ← Vue3 前端（light-blue-vue 克隆 + 业务页面）
     ├── package.json
     ├── vite.config.ts   已配置 /api → http://localhost:5000 代理
     └── src/...
@@ -71,7 +71,7 @@ npm run dev             # 监听 http://localhost:3000，自动代理 /api → :
 ```
 
 浏览器打开 **http://localhost:3000**，侧边栏分两组：
-「数据洞察」（分析总览/总览热度榜/蹿升热评榜/回复树/IP 属地分布）、
+「数据洞察」（分析总览/蹿升热评榜/回复树/IP 属地分布）、
 「用户与采集」（采集任务管理）。
 
 ### 一键启动（Linux/Mac，可选）
@@ -80,14 +80,18 @@ npm run dev             # 监听 http://localhost:3000，自动代理 /api → :
 bash backend/start.sh   # 自动判断 MySQL/后端/前端状态并拉起
 ```
 
-## 三、数据流向与四大答辩招牌
+## 三、数据流向与答辩招牌
 
 | 招牌 | 数据链路 |
 |---|---|
 | 拉链表蹿升热评榜 | `comment_snapshot`(SCD2) → `v_rising_comments`(LAG 窗口函数) → `/api/rising` |
 | 递归 CTE 回复树 | `comment.reply_to_id` 自引用 → `WITH RECURSIVE` → `/api/reply-tree/<id>` |
-| 口碑四象限 | `v_resource_overview` → 动态均值/中位数阈值 → `/api/quadrant` |
-| EXPLAIN 索引优化 | `IGNORE INDEX` vs `idx_thread_time` 真实执行计划对比 → `/api/explain` |
+| 演唱会选址潜力榜 | `comment` 按省份 GROUP BY → 潜力指数（与热度指数同口径）→ `/api/concert-potential` |
+| SQL 运行日志控制台 | `q/q1/exe` 统一执行层 → `db_trace` 环形缓冲 → `/api/db-logs`（分页/统计/SSE）→ 前端终端窗口 |
+
+> 后端另预留三个接口（可用但暂未配前端页面）：口碑四象限 `/api/quadrant`
+> （`v_resource_overview` + 动态均值/中位数阈值）、EXPLAIN 索引优化实验 `/api/explain`
+> （`IGNORE INDEX` vs `idx_thread_time` 真实执行计划对比）、用户画像分层 `/api/user-profile`。
 
 ## 四、真实采集（可选）
 
