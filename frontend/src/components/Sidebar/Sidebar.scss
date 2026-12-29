@@ -55,21 +55,33 @@
 }
 
 .logo {
-  margin: 15px 0;
-  font-size: 18px;
+  // 紧凑布局：与菜单同内边距，整体下移一点与菜单区衔接
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  margin: 14px 0 6px;
+  padding: 0 12px;
   width: 100%;
+  font-size: 18px;
   font-weight: $font-weight-thin;
-  // 与菜单内容块相同的对称百分比内边距：整块内容随侧边栏宽度保持居中，内部左对齐
-  padding: 0 10%;
   text-align: left;
-  text-transform: uppercase;
   transition: width $sidebar-transition-time ease-in-out;
 
   a {
     color: $header-color;
-    padding: 0 5px;
+    padding: 0;
     text-decoration: none;
     white-space: nowrap;
+  }
+
+  /* 横排品牌图（图标 + 网易云 / 评论分析），原图 900x318 透明底 */
+  .logo-lockup {
+    display: block;
+    width: 200px;
+    height: auto;
+    max-width: 100%;
+    user-select: none;
+    -webkit-user-drag: none;
   }
 
   @include media-breakpoint-down('sm') {
@@ -87,43 +99,55 @@
 
 .nav {
   width: 100%;
-  // 对称百分比内边距：内容块整体居中，内部元素左对齐
-  padding: 30px 10% 10px;
+  // 紧凑布局：左右小内边距，菜单整体向左聚拢
+  padding: 16px 12px 10px;
   flex-shrink: 0;
   text-align: left;
 
-  // 一级菜单：图标+文字回到左对齐（图标已在文档流中，随文字移动）
+  // 一级菜单：行高压紧（压过 NavLink 的 15px 大行距），图标+文字左对齐
   :deep(.sidebar-link) {
     justify-content: flex-start;
-    // 比 h5 标题往右缩进一点
-    padding-left: 14px;
+    padding: 7px 8px 7px 10px;
+    margin: 1px 0;
+    border-top: none !important;
+    border-bottom: none !important;
+    line-height: 1.25;
+  }
+
+  // 最后一项的底部边线一并去掉
+  :deep(.headerLink:last-child > a) {
+    border-bottom: none !important;
   }
 
   :deep(.sidebar-link .icon) {
     position: static;
     transform: none;
     flex-shrink: 0;
-    margin-right: 7px;
+    margin-right: 9px;
   }
 
-  // 二级子菜单：缩进更深
+  // 二级子菜单：缩进更深、行距同样压紧
   :deep(.nav-link-nested > a) {
     display: block;
-    padding-left: 28px;
+    padding: 4px 8px 4px 26px;
     text-align: left;
+    border-top: none !important;
   }
 }
 
 .navTitle {
   display: block;
   width: 100%;
-  margin: 35px 0 5px;
+  // 紧凑分组标题：小号大写、字距拉开（对齐源码包侧栏）
+  margin: 22px 0 4px;
   padding-left: 0;
   padding-right: 0;
   text-align: left;
-  font-size: $font-size-larger !important;
-  font-weight: $font-weight-thin !important;
-  color: $text-color !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 245, 0.62) !important;
   transition: opacity $sidebar-transition-time ease-in-out;
 
   @media (min-width: breakpoint-min(lg)) {
@@ -188,8 +212,8 @@
 }
 
 .groupTitle {
-  margin-top: 30px;
-  margin-bottom: 5px;
+  margin-top: 18px;
+  margin-bottom: 4px;
 }
 
 .sidebar-collapse {
@@ -202,4 +226,87 @@
   }
 
 
+}
+
+/* 底部 SQL 运行日志入口：与深色终端控制台呼应 */
+.sidebarConsole {
+  margin-top: auto;
+  padding: 18px 11px 22px 0;
+  flex-shrink: 0;
+}
+
+.consoleEntry {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: rgba($icon-blue, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 9px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+
+  &:hover,
+  &.is-open {
+    background: rgba($icon-blue, 0.13);
+    border-color: rgba($icon-blue, 0.35);
+  }
+
+  .entryIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    font-size: 13px;
+    color: $header-color;
+    background: $dark;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 6px;
+  }
+
+  .entryText {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .entryTitle {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .entrySub {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    opacity: 0.7;
+    white-space: nowrap;
+  }
+
+  .entryDot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.4);
+
+    &.is-live {
+      background: $green;
+      box-shadow: 0 0 6px rgba($green, 0.8);
+    }
+  }
+
+  > .la {
+    flex-shrink: 0;
+    font-size: 12px;
+    opacity: 0.6;
+  }
 }

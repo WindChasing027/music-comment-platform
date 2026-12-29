@@ -1,0 +1,109 @@
+import { ref } from 'vue'
+
+export type AppTheme = 'glass'
+
+export interface Wallpaper {
+  id: string
+  name: string
+  url: string
+}
+
+/**
+ * 壁纸清单：顺序即选图面板顺序，默认第一张。
+ */
+export const WALLPAPERS: Wallpaper[] = [
+  { id: 'rain-cloud', name: '下雨·云层（卡通）', url: '/wallpapers/rain-cloud.jpg' },
+  { id: 'home-wear', name: '休闲穿搭·居家场景', url: '/wallpapers/home-wear.jpg' },
+  { id: 'itt-cloud', name: 'itt光影·云朵', url: '/wallpapers/itt-cloud.jpg' },
+  { id: 'itt-sea', name: 'itt光影·云海', url: '/wallpapers/itt-sea.jpg' },
+  { id: 'city-skyline', name: '城市天际线·护栏', url: '/wallpapers/city-skyline.jpg' },
+  { id: 'lake-dusk', name: '山水·暮色·栈桥', url: '/wallpapers/lake-dusk.jpg' },
+]
+
+const WALLPAPER_KEY = 'mc-appearance-wallpaper'
+const GLASS_ALPHA_KEY = 'mc-appearance-glass-alpha'
+const TEXT_COLOR_KEY = 'mc-appearance-text-color'
+
+export const wallpaperId = ref<string>(WALLPAPERS[0].id)
+/** 玻璃拟态透明度：0 = 面板近乎不透明，1 = 全透（只剩磨砂） */
+export const glassAlpha = ref<number>(0.55)
+/** 全站字体颜色：壁纸偏亮时选深色字，避免白字融进背景 */
+export const textColor = ref<string>('#f2f4f8')
+
+function currentWallpaper(): Wallpaper {
+  return WALLPAPERS.find((w) => w.id === wallpaperId.value) ?? WALLPAPERS[0]
+}
+
+/**
+ * 玻璃主题类挂在 <html> 上而不是 <body>：
+ * store/layout.ts 的 updateRootCss() 会把 body 的 class 整体覆盖成
+ * `light-blue theme--xxx`，挂在 body 上会被清掉。
+ */
+function apply() {
+  const html = document.documentElement
+  html.classList.add('theme-glass')
+  html.dataset.wall = currentWallpaper().id
+  html.style.setProperty('--app-wallpaper', `url("${currentWallpaper().url}")`)
+  html.style.setProperty('--glass-alpha', String(glassAlpha.value))
+  html.style.setProperty('--app-text', textColor.value)
+}
+
+function persist(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* 无痕模式下忽略 */
+  }
+}
+
+export function setWallpaper(id: string) {
+  wallpaperId.value = id
+  persist(WALLPAPER_KEY, id)
+  apply()
+}
+
+export function setGlassAlpha(value: number) {
+  const clamped = Math.min(1, Math.max(0, value))
+  glassAlpha.value = clamped
+  persist(GLASS_ALPHA_KEY, String(clamped))
+  apply()
+}
+
+export function setTextColor(color: string) {
+  textColor.value = color
+  persist(TEXT_COLOR_KEY, color)
+  apply()
+}
+
+/** 入口调用一次：读出上次的壁纸/透明度/字色并立刻落到 <html>，避免刷新后闪一下旧配色 */
+export function initAppearance() {
+  try {
+    const savedWallpaper = localStorage.getItem(WALLPAPER_KEY)
+    if (savedWallpaper && WALLPAPERS.some((w) => w.id === savedWallpaper)) {
+      wallpaperId.value = savedWallpaper
+    }
+    const savedAlpha = Number(localStorage.getItem(GLASS_ALPHA_KEY))
+    if (Number.isFinite(savedAlpha) && savedAlpha > 0) {
+      glassAlpha.value = Math.min(1, savedAlpha)
+    }
+    const savedText = localStorage.getItem(TEXT_COLOR_KEY)
+    if (savedText && /^#[0-9a-fA-F]{6}$/.test(savedText)) {
+      textColor.value = savedText
+    }
+  } catch {
+    /* 忽略 */
+  }
+  apply()
+}
+
+export function useAppearance() {
+  return {
+    wallpaperId,
+    glassAlpha,
+    textColor,
+    wallpapers: WALLPAPERS,
+    setWallpaper,
+    setGlassAlpha,
+    setTextColor,
+  }
+}

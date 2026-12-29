@@ -58,6 +58,8 @@ export const useLayoutStore = defineStore('layout', () => {
     const [colorName, colorValue] = color
     localStorage.setItem('theme', colorName)
     navbarColorName.value = colorName as ThemeColor
+    // 主题设置面板的色块选中框跟随当前主题色
+    sidebarColorName.value = colorName as ThemeColor
     updateRootCss('theme--', colorName)
     navbarColorScheme.value = chroma(colorValue).luminance() < 0.4
       ? NavbarColorSchemes.DARK

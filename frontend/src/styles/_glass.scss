@@ -1,0 +1,242 @@
+/**
+ * 玻璃主题（壁纸桌面 + 可调透明卡片）
+ * ------------------------------------------------------------------
+ * 移植自源码包的 _glass.scss，按 v2 的冷蓝主题与交互要求重做：
+ *  - 整页背景 = 壁纸相册（html.theme-glass body::before），由主题设置面板切换；
+ *  - 侧栏 / 顶栏两个 nav 不做玻璃，保持原有透明样式；
+ *  - 卡片（section.widget）自身完全透明，主题底色（--widget-bg）画在 ::before 上、
+ *    opacity 随 --glass-alpha 缩放：0 = 卡片全透、文字直接压在壁纸上（无模糊），
+ *    1 = 主题原本的卡片底色 + 最强磨砂；
+ *  - --glass-alpha 由外观面板的透明度进度条实时调节（useAppearance.setGlassAlpha）。
+ *
+ * 所有选择器带 html.theme-glass 前缀，去掉 <html> 上的 theme-glass class 即整体回滚。
+ */
+
+html.theme-glass {
+  --glass-alpha: 0.55;
+  /* 磨砂强度完全随透明度：0 = 不模糊（文字直接压在壁纸上），1 = 最强磨砂 */
+  --glass-blur: calc(var(--glass-alpha) * 26px);
+  /* 全站字色（外观面板可选，JS 落到 <html> 行内）：壁纸偏亮时选深色字 */
+  --app-text: #f2f4f8;
+  --app-text-dim: color-mix(in srgb, var(--app-text) 62%, transparent);
+}
+
+/* ============================== 字色跟随 --app-text ============================== */
+/* 正文 / 次级文字 / 卡片标题 / 侧栏 / 顶栏 / 面包屑 / 表格统一跟随；深色终端与下拉浮层除外 */
+html.theme-glass body {
+  color: var(--app-text);
+}
+
+html.theme-glass body .text-muted {
+  color: var(--app-text-dim) !important;
+}
+
+html.theme-glass .widget .title,
+html.theme-glass .widget > header h1,
+html.theme-glass .widget > header h2,
+html.theme-glass .widget > header h3,
+html.theme-glass .widget > header h4,
+html.theme-glass .widget > header h5,
+html.theme-glass .widget > header h6,
+html.theme-glass .page-title {
+  color: var(--app-text);
+}
+
+html.theme-glass .page-title small,
+html.theme-glass .page-title span {
+  color: var(--app-text-dim);
+}
+
+html.theme-glass .sidebar {
+  color: var(--app-text);
+
+  .navTitle {
+    color: var(--app-text-dim) !important;
+  }
+
+  .sidebar-link {
+    color: var(--app-text) !important;
+  }
+
+  .nav-link-nested > a {
+    color: var(--app-text-dim) !important;
+  }
+
+  .consoleEntry {
+    color: var(--app-text);
+  }
+}
+
+html.theme-glass .app-header.navbar {
+  color: var(--app-text);
+
+  .nav-link {
+    color: var(--app-text);
+  }
+
+  .dropdown-toggle .small {
+    color: var(--app-text);
+  }
+}
+
+html.theme-glass .content-breadcrumb .breadcrumb-item {
+  color: var(--app-text-dim) !important;
+
+  &.active {
+    color: var(--app-text) !important;
+  }
+}
+
+html.theme-glass .table {
+  color: var(--app-text);
+
+  thead th {
+    color: var(--app-text-dim);
+  }
+}
+
+/* ============================== 桌面壁纸 ============================== */
+/* 壁纸单独一层（::before），body 自身保留主题渐变兜底（壁纸加载失败时不至于黑屏） */
+html.theme-glass body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--app-wallpaper, url('/wallpapers/rain-cloud.jpg')) center center / cover no-repeat;
+  /* 照片轻微提亮提饱和，抵掉压缩带来的灰 */
+  filter: brightness(1.06) saturate(1.05) contrast(1.03);
+}
+
+/* 壁纸上的暗角纱：只压上下边缘，保证顶栏/页脚文字可读 */
+html.theme-glass body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0) 55%),
+    linear-gradient(
+      180deg,
+      rgba(6, 8, 22, 0.06),
+      rgba(6, 8, 22, 0.16)
+    );
+}
+
+html.theme-glass .root {
+  position: relative;
+  z-index: 1;
+}
+
+/* ============================== 卡片（widget / section） ============================== */
+/* 自身完全透明，主题 --widget-bg 画在 ::before 上并用 opacity 随 --glass-alpha 缩放：
+   0 = 卡片全透，文字直接压在壁纸上；1 = 主题原本的卡片底色（不透明）。
+   磨砂 backdrop-filter 同步随 alpha 缩放。 */
+html.theme-glass .widget {
+  background: transparent !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, calc(var(--glass-alpha) * 0.22)) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 40px rgba(4, 6, 32, calc(var(--glass-alpha) * 0.28)) !important;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--widget-bg);
+    opacity: var(--glass-alpha);
+    pointer-events: none;
+  }
+
+  &:hover {
+    border-color: rgba(255, 255, 255, calc(var(--glass-alpha) * 0.36)) !important;
+  }
+
+  /* 全屏态保持主题不透明底，不需要玻璃层 */
+  &.fullscreened {
+    background: var(--default-bg) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+
+    &::before {
+      display: none;
+    }
+  }
+}
+
+/* ============================== 侧栏 / 顶栏（不做玻璃） ============================== */
+/* 两个 nav 保持原样（透明、随主题字色），只让菜单区在侧栏内独立滚动 */
+html.theme-glass .sidebar > .nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+/* ============================== 主题设置面板（液态玻璃） ============================== */
+/* 不跟随透明度滑块：恒为液态玻璃 —— 高斯模糊 + 高饱和 + 白纱渐变 + 内嵌高光描边 */
+html.theme-glass .theme-helper .theme-helper-content {
+  background:
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.05) 42%,
+      rgba(255, 255, 255, 0.03) 68%,
+      rgba(255, 255, 255, 0.12) 100%
+    ) !important;
+  -webkit-backdrop-filter: blur(44px) saturate(200%) brightness(1.08);
+  backdrop-filter: blur(44px) saturate(200%) brightness(1.08);
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  border-radius: 22px !important;
+  box-shadow:
+    0 24px 70px rgba(4, 6, 32, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1) !important;
+
+  /* 盖掉 .widget::before 的主题底色层，面板自带液态玻璃面 */
+  &::before {
+    opacity: 0;
+  }
+
+  &:hover {
+    border-color: rgba(255, 255, 255, 0.42) !important;
+  }
+}
+
+/* ============================== 下拉浮层 ============================== */
+html.theme-glass .dropdown-menu {
+  background: rgba(14, 17, 36, 0.82) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+/* ============================== 滚动条（覆盖式细条） ============================== */
+html.theme-glass ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+html.theme-glass ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.theme-glass ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.3);
+    background-clip: content-box;
+  }
+}

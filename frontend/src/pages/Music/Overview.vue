@@ -45,11 +45,34 @@
           close
           collapse
         >
-          <div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+          <div class="d-flex align-items-center justify-content-between mb-3 gap-2 flex-wrap">
             <span class="text-muted small">
               跟随右上角「资源筛选」：选中 {{ trendResources.length }} 个资源，各画一条热度曲线 ·
-              最近 30 天 · 数据来源 stats_daily（存储过程 + Event 每日 01:00 刷新）
+              {{ granularity === 'day' ? '最近 30 天 · 数据来源 stats_daily（存储过程 + Event 每日 01:00 刷新）'
+                                   : '最近 48 小时 · 数据来源 comment 表按小时聚合' }}
             </span>
+            <div
+              class="btn-group btn-group-sm"
+              role="group"
+              aria-label="趋势粒度"
+            >
+              <button
+                type="button"
+                class="btn"
+                :class="granularity === 'day' ? 'btn-primary' : 'btn-outline-secondary'"
+                @click="granularity = 'day'"
+              >
+                天
+              </button>
+              <button
+                type="button"
+                class="btn"
+                :class="granularity === 'hour' ? 'btn-primary' : 'btn-outline-secondary'"
+                @click="granularity = 'hour'"
+              >
+                小时
+              </button>
+            </div>
           </div>
           <VChart
             :option="trendOption"
@@ -59,7 +82,8 @@
           <SqlSnippet
             class="mt-3"
             :sql="trendSql"
-            label="stats_daily 查询 SQL"
+            op="SELECT"
+            label="查询 —— stats_daily 热度物化表（/api/trend）"
           />
         </Widget>
       </BCol>
@@ -142,9 +166,16 @@
             </table>
           </div>
           <SqlSnippet
-            class="m-3"
+            class="m-3 mb-2"
             :sql="overviewSql"
-            label="视图 v_resource_overview 定义"
+            op="SELECT"
+            label="查询 —— 总览榜单（/api/overview）"
+          />
+          <SqlSnippet
+            class="m-3 mt-0"
+            :sql="viewDefSql"
+            op="VIEW"
+            label="视图定义 —— v_resource_overview 资源聚合"
           />
         </Widget>
       </BCol>
@@ -194,6 +225,8 @@ function threadColor(tid: string): string {
 }
 
 // 热度趋势跟随顶部全局资源筛选：选中几个资源就画几条折线，未选则显示全部
+// 粒度：天（stats_daily 物化）/ 小时（comment 表按小时聚合，最近 48h）
+const granularity = ref<'day' | 'hour'>('day')
 const trendMap = ref<Record<string, { dates: string[]; heat: number[] }>>({})
 const trendResources = computed(() =>
   filterSelected.value.length ? filterSelected.value : rows.value.map((r) => r.thread_id),
@@ -201,7 +234,7 @@ const trendResources = computed(() =>
 
 async function fetchTrends() {
   const ids = trendResources.value
-  const results = await Promise.all(ids.map((id) => musicApi.trend(id)))
+  const results = await Promise.all(ids.map((id) => musicApi.trend(id, 30, granularity.value)))
   const map: Record<string, { dates: string[]; heat: number[] }> = {}
   ids.forEach((id, i) => {
     map[id] = { dates: results[i].dates, heat: results[i].heat }
@@ -242,17 +275,55 @@ const donutOption = computed(() => ({
   }],
 }))
 
-const overviewSql = `CREATE VIEW v_resource_overview AS
-SELECT thread_id, COUNT(*) AS comment_count,
-       SUM(liked_count) AS liked_total,
-       ROUND(0.4*LN(1+COUNT(*)) + 0.3*LN(1+SUM(liked_count))
-             + 0.3*pos_ratio, 4) AS heat_score
-FROM comment GROUP BY thread_id;`
+// 与后端 /api/overview 逐字对应：视图聚合 + 关联歌单/歌曲取资源名，按热度降序
+const overviewSql = `SELECT v.thread_id, v.resource_type, v.resource_id,
+       COALESCE(p.name, s.name, v.thread_id) AS name,
+       v.comment_count, v.liked_total, v.avg_sentiment, v.pos_ratio,
+       v.heat_score, v.first_comment_at, v.last_comment_at
+FROM v_resource_overview v
+LEFT JOIN playlist p ON p.playlist_id = v.resource_id AND v.resource_type = 'playlist'
+LEFT JOIN song s     ON s.song_id     = v.resource_id AND v.resource_type = 'song'
+ORDER BY v.heat_score DESC;`
 
-const trendSql = `SELECT stat_date, comment_count, heat_score
+// 与 schema.sql 中的视图定义逐字一致（热度指数 = 0.4·LN(1+评论量) + 0.3·LN(1+点赞) + 0.3·正面占比）
+const viewDefSql = `CREATE VIEW v_resource_overview AS
+SELECT thread_id,
+       MAX(resource_type)                                          AS resource_type,
+       MAX(resource_id)                                            AS resource_id,
+       COUNT(*)                                                    AS comment_count,
+       COALESCE(SUM(liked_count), 0)                               AS liked_total,
+       ROUND(AVG(sentiment_score), 4)                              AS avg_sentiment,
+       ROUND(COALESCE(SUM(sentiment_score >= 0.2)
+             / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0), 4) AS pos_ratio,
+       ROUND(0.4 * LN(1 + COUNT(*))
+             + 0.3 * LN(1 + COALESCE(SUM(liked_count), 0))
+             + 0.3 * COALESCE(SUM(sentiment_score >= 0.2)
+                   / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0.5), 4) AS heat_score,
+       MIN(comment_time)                                           AS first_comment_at,
+       MAX(comment_time)                                           AS last_comment_at
+FROM comment
+GROUP BY thread_id;`
+
+// 与后端 /api/trend 逐字对应：天粒度走 stats_daily，小时粒度按小时桶聚合 comment（热度公式同口径）
+const trendSql = `-- 天粒度（granularity=day）：stats_daily 物化表
+SELECT stat_date, comment_count, heat_score
 FROM stats_daily
 WHERE thread_id = 'R_SO_4_1851652156'
-ORDER BY stat_date;  -- 存储过程 proc_refresh_stats_daily + Event 每日 01:00 自动物化`
+ORDER BY stat_date DESC LIMIT 30;
+
+-- 小时粒度（granularity=hour）：comment 表最近 48 小时按小时聚合（x 轴=日期+小时，无分钟）
+SELECT DATE_FORMAT(comment_time, '%m/%d %H:00') AS bucket,
+       COUNT(*)                                 AS comment_count,
+       ROUND(0.4 * LN(1 + COUNT(*))
+             + 0.3 * LN(1 + COALESCE(SUM(liked_count), 0))
+             + 0.3 * COALESCE(SUM(sentiment_score >= 0.2)
+                   / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0.5), 4) AS heat_score
+FROM comment
+WHERE thread_id = 'R_SO_4_1851652156' AND comment_time >= NOW() - INTERVAL 48 HOUR
+GROUP BY bucket ORDER BY bucket;
+
+-- 物化来源：CALL proc_refresh_stats_daily(p_date)
+-- 由 Event evt_refresh_stats_daily 每日 01:00 自动执行（DELETE 旧批次 + INSERT 重算）`
 
 onMounted(async () => {
   filterStore.loadOptions()
@@ -264,6 +335,8 @@ onMounted(async () => {
 
 // 全局资源筛选变化 → 趋势图重新按选中资源集合拉取
 watch(filterSelected, fetchTrends)
+// 粒度切换（天/小时）→ 重新拉取
+watch(granularity, fetchTrends)
 </script>
 
 <style src="../../styles/Dashboard.scss" lang="scss" />

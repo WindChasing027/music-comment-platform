@@ -2,11 +2,13 @@
 import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLayoutStore } from '@/store/layout'
+import { useSqlConsole } from '@/composables/useSqlConsole'
 import NavLink from './NavLink/NavLink.vue'
 import { sidebarIcons } from './icons'
 
 const route = useRoute()
 const layoutStore = useLayoutStore()
+const { open: sqlConsoleOpen, liveTotal, connected, toggle: toggleSqlConsole } = useSqlConsole()
 
 const sidebarOpened = computed(() => !layoutStore.sidebarStatic)
 const activeItem = computed(() => layoutStore.sidebarActiveElement)
@@ -36,7 +38,11 @@ watch(() => route.fullPath, () => {
     <nav :class="{ sidebar: true, 'sidebar-right': sidebarPosition === 'right' }">
       <header class="logo">
         <router-link to="/app">
-          网易云 <span class="fw-bold">评论分析</span>
+          <img
+            class="logo-lockup"
+            src="/brand/logo-lockup.png"
+            alt="网易云 评论分析"
+          >
         </router-link>
       </header>
 
@@ -90,6 +96,29 @@ watch(() => route.fullPath, () => {
           is-header
         />
       </ul>
+
+      <!-- 数据库运行日志入口（底部控制台） -->
+      <div class="sidebarConsole">
+        <button
+          type="button"
+          class="consoleEntry"
+          :class="{ 'is-open': sqlConsoleOpen }"
+          @click="toggleSqlConsole"
+        >
+          <span class="entryIcon"><i class="la la-terminal" /></span>
+          <span class="entryText">
+            <span class="entryTitle">SQL 运行日志</span>
+            <span class="entrySub">
+              <i
+                class="entryDot"
+                :class="connected ? 'is-live' : 'is-idle'"
+              />
+              {{ connected ? '实时监听' : '等待连接' }} · 已执行 {{ liveTotal }} 条
+            </span>
+          </span>
+          <i :class="sqlConsoleOpen ? 'la la-angle-down' : 'la la-angle-up'" />
+        </button>
+      </div>
     </nav>
   </BCollapse>
 </template>

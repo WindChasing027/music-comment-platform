@@ -5,7 +5,7 @@
     </h1>
     <!-- 增速柱状图 -->
     <Widget
-      title="<h5>点赞增速 <span class='fw-semi-bold'>Top 20</span></h5>"
+      :title="chartTitle"
       custom-header
       close
     >
@@ -65,7 +65,7 @@
                 <span class="fw-semi-bold">{{ row.user_nickname }}</span>
               </td>
               <td style="max-width: 220px">
-                <span class="text-muted">{{ row.content }}</span>
+                <span class="text-muted content-clamp">{{ row.content }}</span>
               </td>
               <td class="text-nowrap">
                 <span class="text-muted">{{ row.prev_liked }}</span>
@@ -90,6 +90,38 @@
           </tbody>
         </table>
       </div>
+      <div class="d-flex align-items-center justify-content-between gap-2 mt-2 mb-0">
+        <BPagination
+          v-model="page"
+          :total-rows="total"
+          :per-page="PER_PAGE"
+          size="sm"
+          class="mb-0"
+        />
+        <div class="d-flex align-items-center gap-1 small text-muted text-nowrap">
+          <span>共 {{ total }} 条 / {{ totalPages }} 页</span>
+          <BFormInput
+            v-model="jumpPage"
+            size="sm"
+            style="width: 64px"
+            class="text-center"
+            @keyup.enter="doJump"
+          />
+          <span>页，回车跳转</span>
+        </div>
+      </div>
+      <SqlSnippet
+        class="m-3 mb-2"
+        :sql="risingQuerySql"
+        op="SELECT"
+        label="查询 —— 蹿升榜（/api/rising，source=all）"
+      />
+      <SqlSnippet
+        class="m-3 mt-0"
+        :sql="risingViewSql"
+        op="VIEW"
+        label="视图定义 —— v_rising_comments（拉链表 + LAG 点赞增速）"
+      />
     </Widget>
   </div>
 </template>
@@ -97,12 +129,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import Widget from '@/components/Widget/Widget.vue'
+import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import VChart from 'vue-echarts'
 import { setupEcharts } from './echartsSetup'
 import { musicApi, type RisingRow } from '@/api/music'
 import { useResourceFilterStore } from '@/store/resourceFilter'
 import { storeToRefs } from 'pinia'
-import * as mock from './mock'
 import { threads } from './mock'
 
 setupEcharts()
@@ -110,8 +142,39 @@ setupEcharts()
 const filterStore = useResourceFilterStore()
 const { selected: filterSelected } = storeToRefs(filterStore)
 
-const rows = ref<RisingRow[]>(mock.rising)
+const rows = ref<RisingRow[]>([])
 const source = ref<'all' | 'auto' | 'manual'>('all')
+
+// 分页：图表与榜单同页联动，每页 20 条，页数按后端总数计算
+const PER_PAGE = 20
+const page = ref(1)
+const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / PER_PAGE)))
+const jumpPage = ref('1')
+
+function doJump() {
+  const p = Math.min(totalPages.value, Math.max(1, Number(jumpPage.value) || 1))
+  page.value = p
+  jumpPage.value = String(p)
+  fetchRows()
+}
+
+watch(page, () => {
+  fetchRows()
+  // 翻页后回到页面顶部，直接看新一页的图表与榜单
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+})
+
+// 当前页对应的 Top 区间：第 1 页 Top 1-20，第 2 页 Top 21-40 …
+const rangeLabel = computed(() => {
+  const start = (page.value - 1) * PER_PAGE
+  const end = start + (rows.value.length || PER_PAGE)
+  return `${start + 1}-${end}`
+})
+
+const chartTitle = computed(() =>
+  `<h5>点赞增速 <span class='fw-semi-bold'>Top ${rangeLabel.value}</span></h5>`,
+)
 
 function threadName(threadId: string): string {
   return threads.find((t) => t.threadId === threadId)?.name ?? threadId
@@ -126,7 +189,15 @@ function threadColor(tid: string): string {
 }
 
 async function fetchRows() {
-  rows.value = await musicApi.rising(source.value, filterSelected.value)
+  const res = await musicApi.rising(source.value, filterSelected.value, page.value, PER_PAGE)
+  rows.value = res.rows
+  total.value = res.total
+  // 筛选变化导致总数变少时，把当前页收敛回最后一页
+  const maxPage = Math.max(1, Math.ceil(res.total / PER_PAGE))
+  if (page.value > maxPage) {
+    page.value = maxPage
+    return fetchRows()
+  }
 }
 
 onMounted(() => {
@@ -134,8 +205,14 @@ onMounted(() => {
   fetchRows()
 })
 
-watch(source, fetchRows)
-watch(filterSelected, fetchRows)
+watch(source, () => {
+  page.value = 1
+  fetchRows()
+})
+watch(filterSelected, () => {
+  page.value = 1
+  fetchRows()
+})
 
 const barOption = computed(() => ({
   tooltip: { trigger: 'axis' },
@@ -154,6 +231,78 @@ const barOption = computed(() => ({
     label: { show: true, position: 'right' },
   }],
 }))
+
+// 与后端 /api/rising（source=all，分页）逐字对应：视图排序 + 关联歌单/歌曲取资源名
+const risingQuerySql = `SELECT v.*, COALESCE(p.name, s.name) AS resource_name
+FROM v_rising_comments v
+LEFT JOIN playlist p ON v.thread_id LIKE 'A_PL%%'
+     AND p.playlist_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
+LEFT JOIN song s     ON v.thread_id LIKE 'R_SO%%'
+     AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
+ORDER BY v.likes_per_hour DESC LIMIT 20 OFFSET 0;   -- page=1, per_page=20
+
+-- 总数（页数按它计算）：SELECT COUNT(*) AS n FROM v_rising_comments v;
+-- source=auto/manual 时额外 JOIN comment_snapshot：
+--   ON cs.comment_id = v.comment_id AND cs.valid_from = v.snap_time
+--      AND cs.is_current = 1 AND cs.source = 'auto' | 'manual'`
+
+// 与 schema.sql 视图定义逐字一致：拉链表 SCD Type 2 + LAG 窗口算 24h 点赞增速
+const risingViewSql = `CREATE OR REPLACE VIEW v_rising_comments AS
+WITH pairs AS (
+    SELECT comment_id,
+           liked_count,
+           valid_from,
+           LAG(liked_count) OVER w AS prev_liked,
+           LAG(valid_from)  OVER w AS prev_from,
+           is_current
+    FROM comment_snapshot
+    WINDOW w AS (PARTITION BY comment_id ORDER BY valid_from)
+)
+SELECT p.comment_id,
+       c.thread_id,
+       c.user_nickname,
+       c.content,
+       p.prev_liked,
+       p.liked_count                                       AS cur_liked,
+       CAST(p.liked_count AS SIGNED) - CAST(p.prev_liked AS SIGNED)
+                                                           AS likes_gained,
+       TIMESTAMPDIFF(HOUR, p.prev_from, p.valid_from)      AS hours_span,
+       ROUND((CAST(p.liked_count AS SIGNED) - CAST(p.prev_liked AS SIGNED))
+             / GREATEST(TIMESTAMPDIFF(HOUR, p.prev_from, p.valid_from), 1), 2)
+                                                           AS likes_per_hour,
+       p.valid_from                                        AS snap_time
+FROM pairs p
+JOIN comment c ON c.comment_id = p.comment_id
+WHERE p.is_current = 1
+  AND p.prev_liked IS NOT NULL
+  AND CAST(p.liked_count AS SIGNED) > CAST(p.prev_liked AS SIGNED);
+
+-- 注意：liked_count 为 BIGINT UNSIGNED，必须 CAST 成 SIGNED 再相减，
+--       否则"掉赞"（cur < prev）时无符号减法下溢直接报错 1690`
 </script>
 
 <style src="../../styles/Dashboard.scss" lang="scss" />
+
+<style lang="scss" scoped>
+/* 评论内容列：限高 + 上下滚动，长评不再撑爆行高（约 4 行） */
+.content-clamp {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 92px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  word-break: break-word;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  padding-right: 4px;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 3px;
+  }
+}
+</style>

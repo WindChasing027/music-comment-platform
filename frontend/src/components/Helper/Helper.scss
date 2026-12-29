@@ -7,7 +7,8 @@
   top: 20px;
   bottom: 20px;
   z-index: 101;
-  background-color: theme-color(inverse);
+  // 面板自身做液态玻璃浮层，容器不再垫底色，四周留距露出全圆角
+  background-color: transparent;
   @include transition(right $sidebar-transition-time ease-in-out);
 
   &.theme-helper-opened {
@@ -20,6 +21,8 @@
     top: 15%;
     width: $sidebar-width-open / 4;
     margin-left: -($sidebar-width-open / 4);
+    // 面板四周留了 14px 距离，齿轮右移同样距离贴回面板左缘，避免出现断开的缝隙
+    transform: translateX(14px);
     cursor: pointer;
 
     i {
@@ -50,15 +53,150 @@
   }
 
   .theme-helper-content {
-    border-radius: $border-radius 0 0 $border-radius;
+    // 四周留距 + 全圆角：面板成为悬浮的圆角玻璃卡片，右缘不再贴死屏幕
+    margin: 14px;
+    height: calc(100% - 28px);
+    border-radius: 22px;
     overflow: auto;
     box-shadow: $widget-shadow-designated;
-    height: 100%;
   }
 
   .theme-settings {
     .form-group, .colors-list {
       margin-bottom: $spacer * 2;
+    }
+
+    /* 壁纸相册：网格缩略图，选中项描蓝边 */
+    .wallpapers-list {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding: 0;
+      margin: 0 0 6px;
+      list-style: none;
+
+      .wallpaper-box {
+        position: relative;
+        width: 100%;
+        padding-top: 62%;
+        background-size: cover;
+        background-position: center;
+        border-radius: 8px;
+        border: 2px solid transparent;
+        cursor: pointer;
+        transition: border-color 0.15s ease, transform 0.15s ease;
+        overflow: hidden;
+
+        &:hover {
+          transform: translateY(-2px);
+          border-color: rgba(255, 255, 255, 0.5);
+        }
+
+        &.active {
+          border-color: $icon-blue;
+          box-shadow: 0 0 0 2px rgba($icon-blue, 0.35);
+        }
+      }
+    }
+
+    .wallpaper-name {
+      display: block;
+      margin-bottom: $spacer * 2;
+    }
+
+    /* 字体颜色：圆形色板 + 自定义取色器 */
+    .font-color-list {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0;
+      margin: 0 0 6px;
+      list-style: none;
+
+      .font-color-box {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.25);
+        cursor: pointer;
+        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+
+        &:hover {
+          transform: translateY(-2px);
+          border-color: rgba(255, 255, 255, 0.6);
+        }
+
+        &.active {
+          border-color: $icon-blue;
+          box-shadow: 0 0 0 2px rgba($icon-blue, 0.35);
+        }
+      }
+
+      .font-color-custom {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        overflow: hidden;
+        border: 2px dashed rgba(255, 255, 255, 0.4);
+        cursor: pointer;
+
+        input[type="color"] {
+          width: 130%;
+          height: 130%;
+          margin: -15% 0 0 -15%;
+          padding: 0;
+          border: none;
+          cursor: pointer;
+          background: transparent;
+        }
+      }
+    }
+
+    /* 玻璃拟态透明度进度条 */
+    .glass-alpha-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      .glass-alpha-slider {
+        flex: 1;
+        height: 6px;
+        appearance: none;
+        -webkit-appearance: none;
+        background: rgba(255, 255, 255, 0.18);
+        border-radius: 3px;
+        outline: none;
+        cursor: pointer;
+
+        &::-webkit-slider-thumb {
+          appearance: none;
+          -webkit-appearance: none;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: $icon-blue;
+          border: 2px solid rgba(255, 255, 255, 0.85);
+          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+          cursor: pointer;
+        }
+
+        &::-moz-range-thumb {
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          background: $icon-blue;
+          border: 2px solid rgba(255, 255, 255, 0.85);
+          cursor: pointer;
+        }
+      }
+
+      .glass-alpha-value {
+        flex-shrink: 0;
+        min-width: 42px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        color: $text-color;
+      }
     }
   }
 

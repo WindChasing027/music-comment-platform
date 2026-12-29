@@ -115,6 +115,12 @@
         autoresize
         style="height: 560px"
       />
+      <SqlSnippet
+        class="m-3 mb-2"
+        :sql="treeQuerySql"
+        op="WITH RECURSIVE"
+        label="递归查询 —— 楼中楼回复链展开（/api/reply-tree）"
+      />
     </Widget>
   </div>
 </template>
@@ -122,6 +128,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import Widget from '@/components/Widget/Widget.vue'
+import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import VChart from 'vue-echarts'
 import { setupEcharts } from './echartsSetup'
 import { musicApi, type ReplyNode } from '@/api/music'
@@ -324,6 +331,29 @@ watch(selectedRoot, async (id) => {
     tree.value = await musicApi.replyTree(id)
   }
 })
+
+// 与后端 /api/reply-tree/<comment_id> 逐字对应：自引用外键 + 递归 CTE 展开完整回复链，
+// 前后两遍查询分别取展示字段与 reply_to_id 父指针（后端按行序挂树）
+const treeQuerySql = `-- 第一遍：取展示字段（昵称/内容/点赞/层级）
+WITH RECURSIVE reply_cte AS (
+    SELECT comment_id, user_nickname, content, liked_count,
+           0 AS depth, comment_id AS root_id
+    FROM comment WHERE comment_id = 3590252817
+    UNION ALL
+    SELECT c.comment_id, c.user_nickname, c.content, c.liked_count,
+           r.depth + 1, r.root_id
+    FROM comment c JOIN reply_cte r ON c.reply_to_id = r.comment_id
+)
+SELECT * FROM reply_cte ORDER BY depth, liked_count DESC;
+
+-- 第二遍：取父指针 reply_to_id，用于在前端挂树
+WITH RECURSIVE reply_cte AS (
+    SELECT comment_id, reply_to_id, 0 AS depth FROM comment WHERE comment_id = 3590252817
+    UNION ALL
+    SELECT c.comment_id, c.reply_to_id, r.depth + 1
+    FROM comment c JOIN reply_cte r ON c.reply_to_id = r.comment_id
+)
+SELECT comment_id, reply_to_id, depth FROM reply_cte;`
 </script>
 
 <style src="../../styles/Dashboard.scss" lang="scss" />

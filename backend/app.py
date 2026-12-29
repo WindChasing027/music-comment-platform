@@ -6,17 +6,19 @@ app.py —— 网易云音乐评论分析与热度洞察平台 · Flask 后端
 启动：python3.11 app.py   （依赖：MySQL 8.0 已导入 schema.sql 并执行 seed.py）
 """
 import json
+import queue
 import re
 import threading
 import time
 import datetime as dt
 from decimal import Decimal
 
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response, stream_with_context, has_request_context
 from flask_cors import CORS
 import pymysql
 
 from db_config import DB_HOST, DB_USER, DB_PASSWORD, DB_NAME
+from db_trace import tracer
 
 app = Flask(__name__)
 CORS(app)
@@ -24,16 +26,53 @@ CORS(app)
 DB = dict(host=DB_HOST, user=DB_USER, password=DB_PASSWORD,
           database=DB_NAME, charset="utf8mb4",
           cursorclass=pymysql.cursors.DictCursor, autocommit=True)
+tracer.database = DB_NAME
+
+
+def _source() -> dict:
+    """SQL 的来源：HTTP 接口（含方法/客户端）或后台线程名。"""
+    if has_request_context():
+        return {"api": request.path, "method": request.method, "client": request.remote_addr or "-"}
+    return {"api": f"thread:{threading.current_thread().name}", "method": "JOB",
+            "client": "backend"}
+
+
+def _execute(sql: str, args=None, write: bool = False):
+    """统一的 SQL 执行入口：一次连接、一次执行、一条流水账。
+
+    返回值：(rows, affected, lastrowid)
+    所有经 q / q1 / exe 下发的语句都会在这里被 db_trace 记录，
+    因此前端"SQL 运行日志"面板看到的顺序 = 后端真实执行顺序。
+    """
+    started = time.perf_counter()
+    rows, affected, last_id = [], 0, None
+    ok, err, conn_id = True, None, None
+    conn = None
+    try:
+        conn = pymysql.connect(**DB)
+        conn_id = conn.thread_id()
+        with conn.cursor() as cur:
+            cur.execute(sql, args)
+            if write:
+                conn.commit()
+                affected = cur.rowcount if cur.rowcount is not None else 0
+                last_id = cur.lastrowid
+            else:
+                rows = cur.fetchall()
+        return rows, affected, last_id
+    except Exception as exc:                     # noqa: BLE001
+        ok = False
+        err = f"{type(exc).__name__}: {exc}"
+        raise
+    finally:
+        if conn is not None:
+            conn.close()
+        tracer.record(sql, args, (time.perf_counter() - started) * 1000,
+                      affected if write else len(rows), ok, err, _source(), conn_id)
 
 
 def q(sql: str, args=None):
-    conn = pymysql.connect(**DB)
-    try:
-        with conn.cursor() as cur:
-            cur.execute(sql, args)
-            return cur.fetchall()
-    finally:
-        conn.close()
+    return _execute(sql, args)[0]
 
 
 def q1(sql: str, args=None):
@@ -42,14 +81,7 @@ def q1(sql: str, args=None):
 
 
 def exe(sql: str, args=None):
-    conn = pymysql.connect(**DB)
-    try:
-        with conn.cursor() as cur:
-            cur.execute(sql, args)
-            conn.commit()
-            return cur.lastrowid
-    finally:
-        conn.close()
+    return _execute(sql, args, write=True)[2]
 
 
 def jf(v):
@@ -119,6 +151,26 @@ def overview():
 @app.get("/api/trend/<thread_id>")
 def trend(thread_id):
     days = int(request.args.get("days", 30))
+    gran = request.args.get("granularity", "day")   # day=stats_daily 按天 / hour=comment 按小时
+    if gran == "hour":
+        # 小时粒度：最近 48 小时按小时桶聚合，热度公式与日粒度同口径
+        rows = q("""
+            SELECT DATE_FORMAT(comment_time, '%%m/%%d %%H:00') AS bucket,
+                   COUNT(*)                                    AS comment_count,
+                   ROUND(COALESCE(SUM(sentiment_score >= 0.2)
+                         / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0), 4) AS pos_ratio,
+                   ROUND(0.4 * LN(1 + COUNT(*))
+                         + 0.3 * LN(1 + COALESCE(SUM(liked_count), 0))
+                         + 0.3 * COALESCE(SUM(sentiment_score >= 0.2)
+                               / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0.5), 4) AS heat_score
+            FROM comment
+            WHERE thread_id = %s AND comment_time >= NOW() - INTERVAL 48 HOUR
+            GROUP BY bucket ORDER BY bucket
+        """, (thread_id,))
+        return jsonify({"thread_id": thread_id, "granularity": "hour",
+                        "dates": [r["bucket"] for r in rows],
+                        "comments": [int(r["comment_count"]) for r in rows],
+                        "heat": [float(r["heat_score"]) for r in rows]})
     rows = q("""
         SELECT stat_date, comment_count, heat_score
         FROM stats_daily WHERE thread_id = %s
@@ -139,16 +191,24 @@ def trend(thread_id):
 # ====================== 3. 蹿升热评榜（拉链表 + LAG） ======================
 @app.get("/api/rising")
 def rising():
-    # source: all=统一查看 / auto=定时采集 / manual=手动采集
+    # source: all=统一查看 / auto=定时采集 / manual=手动采集；支持分页（page/per_page）
     source = request.args.get("source", "all")
     tids = [t for t in request.args.get("thread_ids", "").split(",") if t]
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = min(50, max(1, request.args.get("per_page", 20, type=int)))
     tid_filter = ""
     tid_params: tuple = ()
     if tids:
         placeholders = ",".join(["%s"] * len(tids))
         tid_filter = f" WHERE v.thread_id IN ({placeholders})"
         tid_params = tuple(tids)
+
+    # 总数与行集同口径：source=all 直接数视图；auto/manual 需 JOIN 快照按来源过滤
     if source in ("auto", "manual"):
+        count_row = q1(f"SELECT COUNT(*) AS n FROM v_rising_comments v "
+                       f"JOIN comment_snapshot cs ON cs.comment_id = v.comment_id "
+                       f"AND cs.valid_from = v.snap_time AND cs.is_current = 1 AND cs.source = %s"
+                       f"{tid_filter}", (source,) + tid_params)
         rows = q("""
             SELECT v.*, COALESCE(p.name, s.name) AS resource_name
             FROM v_rising_comments v
@@ -158,9 +218,10 @@ def rising():
                  AND p.playlist_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
             LEFT JOIN song s     ON v.thread_id LIKE 'R_SO%%'
                  AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED){tid_filter}
-            ORDER BY v.likes_per_hour DESC LIMIT 20
-        """.format(tid_filter=tid_filter), (source,) + tid_params)
+            ORDER BY v.likes_per_hour DESC LIMIT %s OFFSET %s
+        """.format(tid_filter=tid_filter), (source,) + tid_params + (per_page, (page - 1) * per_page))
     else:
+        count_row = q1(f"SELECT COUNT(*) AS n FROM v_rising_comments v{tid_filter}", tid_params)
         rows = q("""
             SELECT v.*, COALESCE(p.name, s.name) AS resource_name
             FROM v_rising_comments v
@@ -168,9 +229,10 @@ def rising():
                  AND p.playlist_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED)
             LEFT JOIN song s     ON v.thread_id LIKE 'R_SO%%'
                  AND s.song_id = CAST(SUBSTRING_INDEX(v.thread_id,'_',-1) AS UNSIGNED){tid_filter}
-            ORDER BY v.likes_per_hour DESC LIMIT 20
-        """.format(tid_filter=tid_filter), tid_params)
-    return jsonify(rows_clean(rows))
+            ORDER BY v.likes_per_hour DESC LIMIT %s OFFSET %s
+        """.format(tid_filter=tid_filter), tid_params + (per_page, (page - 1) * per_page))
+    return jsonify({"rows": rows_clean(rows), "total": int(count_row["n"] if count_row else 0),
+                    "page": page, "per_page": per_page})
 
 
 # ====================== 4. 回复树（递归 CTE） ======================
@@ -756,6 +818,48 @@ def audit():
     for r in rows:
         parse_json_fields(r, "old_data", "new_data")
     return jsonify(rows)
+
+
+# ====================== 15. 数据库运行日志（SQL 控制台） ======================
+@app.get("/api/db-logs")
+def db_logs_page():
+    limit = min(int(request.args.get("limit", 150)), 600)
+    after_id = int(request.args.get("after_id", 0) or 0)
+    return jsonify({"entries": tracer.snapshot(limit, after_id),
+                    "stats": tracer.stats(), "subscribers": tracer.subscriber_count()})
+
+
+@app.get("/api/db-logs/stats")
+def db_logs_stats():
+    return jsonify(tracer.stats())
+
+
+@app.delete("/api/db-logs")
+def db_logs_clear():
+    tracer.clear()
+    return jsonify({"ok": True})
+
+
+@app.get("/api/db-logs/stream")
+def db_logs_stream():
+    """SSE 实时推送：每连接一个队列，慢客户端丢帧不阻塞业务线程。"""
+    sub = tracer.subscribe()
+
+    def generate():
+        try:
+            while True:
+                try:
+                    entry = sub.get(timeout=15)
+                    yield f"data: {json.dumps(entry, ensure_ascii=False)}\n\n"
+                except queue.Empty:
+                    yield ": keepalive\n\n"
+        finally:
+            tracer.unsubscribe(sub)
+
+    resp = Response(stream_with_context(generate()), mimetype="text/event-stream")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["X-Accel-Buffering"] = "no"
+    return resp
 
 
 if __name__ == "__main__":

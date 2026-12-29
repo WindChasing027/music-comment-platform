@@ -26,14 +26,22 @@ export const musicApi = {
   /** 总览榜 + 平台统计（v_resource_overview） */
   overview: () => withFallback('overview', { rows: mock.overview, summary: mock.summary }),
 
-  /** 单资源每日趋势（stats_daily） */
-  trend: (threadId: string, days = 30) =>
-    withFallback(`trend/${threadId}`, () => mock.trend(threadId, days), { days }),
+  /** 单资源趋势（granularity: day=stats_daily 按天 / hour=comment 按小时聚合最近 48h） */
+  trend: (threadId: string, days = 30, granularity: 'day' | 'hour' = 'day') =>
+    withFallback(`trend/${threadId}`, () => mock.trend(threadId, days), { days, granularity }),
 
-  /** 蹿升热评榜（v_rising_comments，拉链表 + LAG；source=all/auto/manual） */
-  rising: (source: 'all' | 'auto' | 'manual' = 'all', threadIds?: string[]) =>
-    withFallback('rising', mock.rising.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id)),
-      { source, ...threadIdsParam(threadIds) }),
+  /** 蹿升热评榜（v_rising_comments，拉链表 + LAG；source=all/auto/manual，分页） */
+  rising: (source: 'all' | 'auto' | 'manual' = 'all', threadIds?: string[], page = 1, perPage = 20) =>
+    withFallback('rising', () => {
+      const list = mock.rising.filter((r) => !threadIds?.length || threadIds.includes(r.thread_id))
+      const start = (page - 1) * perPage
+      return {
+        rows: list.slice(start, start + perPage),
+        total: list.length,
+        page,
+        per_page: perPage,
+      }
+    }, { source, page, per_page: perPage, ...threadIdsParam(threadIds) }),
 
   /** 回复树（递归 CTE） */
   replyTree: (commentId: number | string) => withFallback(`reply-tree/${commentId}`, mock.replyTree),

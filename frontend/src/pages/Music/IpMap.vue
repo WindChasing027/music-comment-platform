@@ -150,6 +150,18 @@
             潜力指数 = 0.4·LN(1+评论量) + 0.3·LN(1+点赞总量) + 0.3·正面占比（与热度指数同口径）；
             建议城市为省份对应的代表性举办地（属地数据仅到省级）
           </div>
+          <SqlSnippet
+            class="m-3 mb-2"
+            :sql="ipDistSql"
+            op="SELECT"
+            label="查询 —— 省份分布（/api/ip-dist，/api/concert-potential）"
+          />
+          <SqlSnippet
+            class="m-3 mt-0"
+            :sql="ipViewSql"
+            op="VIEW"
+            label="视图定义 —— v_ip_distribution 省份聚合"
+          />
         </Widget>
   </div>
 </template>
@@ -158,6 +170,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import Widget from '@/components/Widget/Widget.vue'
+import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import * as am5 from '@amcharts/amcharts5'
 import * as am5map from '@amcharts/amcharts5/map'
 import am5geodata_chinaLow from '@amcharts/amcharts5-geodata/chinaLow'
@@ -394,6 +407,33 @@ watch(selectedThreads, async () => {
   await fetchPotential()
   renderMap()
 })
+
+// 与后端 /api/ip-dist 逐字对应：省份分布视图 + 排除海外（选中资源时按 thread_id IN 过滤）
+const ipDistSql = `-- 省份分布（选中资源时）
+SELECT thread_id, ip_location, comment_count FROM v_ip_distribution
+WHERE thread_id IN ('R_SO_4_190072', 'A_PL_7368188750') AND ip_location <> '海外';
+
+-- 未选中资源时：全量
+SELECT thread_id, ip_location, comment_count FROM v_ip_distribution
+WHERE ip_location <> '海外';
+
+-- 演唱会选址潜力榜（/api/concert-potential）：comment 表省份级 GROUP BY 直查
+SELECT ip_location,
+       COUNT(*)                      AS comment_count,
+       COALESCE(SUM(liked_count), 0) AS liked_total,
+       ROUND(AVG(sentiment_score), 4) AS avg_sentiment,
+       ROUND(COALESCE(SUM(sentiment_score >= 0.2)
+             / NULLIF(SUM(sentiment_score IS NOT NULL), 0), 0), 4) AS pos_ratio
+FROM comment
+WHERE ip_location IS NOT NULL AND ip_location <> '' AND ip_location <> '海外'
+GROUP BY ip_location;`
+
+// 与 schema.sql 视图定义逐字一致：按「资源 × 省份」聚合评论量
+const ipViewSql = `CREATE VIEW v_ip_distribution AS
+SELECT thread_id, ip_location, COUNT(*) AS comment_count
+FROM comment
+WHERE ip_location IS NOT NULL AND ip_location <> ''
+GROUP BY thread_id, ip_location;`
 </script>
 
 <style lang="scss" scoped>
@@ -474,7 +514,12 @@ watch(selectedThreads, async () => {
 }
 
 .province-detail {
-  background: rgba(57, 121, 246, 0.04);
+  // 与玻璃卡片同源：底色随「玻璃拟态透明度」滑块缩放 + 磨砂（0 = 全透压壁纸）
+  background: color-mix(in srgb, var(--input-bg, #3c4a8f)
+      calc(var(--glass-alpha, 0.55) * 100%), transparent);
+  -webkit-backdrop-filter: blur(calc(var(--glass-alpha, 0.55) * 26px)) saturate(150%);
+  backdrop-filter: blur(calc(var(--glass-alpha, 0.55) * 26px)) saturate(150%);
+  border-radius: 8px;
   padding: 8px 12px;
 
   table {

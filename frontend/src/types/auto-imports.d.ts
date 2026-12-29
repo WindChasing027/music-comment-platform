@@ -7,6 +7,7 @@
 export {}
 declare global {
   const EffectScope: typeof import('vue')['EffectScope']
+  const WALLPAPERS: typeof import('../composables/useAppearance')['WALLPAPERS']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
   const colors: typeof import('../composables/useAppConfig')['colors']
   const computed: typeof import('vue')['computed']
@@ -20,7 +21,9 @@ declare global {
   const getActivePinia: typeof import('pinia')['getActivePinia']
   const getCurrentInstance: typeof import('vue')['getCurrentInstance']
   const getCurrentScope: typeof import('vue')['getCurrentScope']
+  const glassAlpha: typeof import('../composables/useAppearance')['glassAlpha']
   const h: typeof import('vue')['h']
+  const initAppearance: typeof import('../composables/useAppearance')['initAppearance']
   const inject: typeof import('vue')['inject']
   const isAuthenticated: typeof import('../composables/useAuth')['isAuthenticated']
   const isProxy: typeof import('vue')['isProxy']
@@ -57,11 +60,15 @@ declare global {
   const resolveComponent: typeof import('vue')['resolveComponent']
   const sanitizeHtml: typeof import('../composables/useSafeHtml')['sanitizeHtml']
   const setActivePinia: typeof import('pinia')['setActivePinia']
+  const setGlassAlpha: typeof import('../composables/useAppearance')['setGlassAlpha']
   const setMapStoreSuffix: typeof import('pinia')['setMapStoreSuffix']
+  const setTextColor: typeof import('../composables/useAppearance')['setTextColor']
+  const setWallpaper: typeof import('../composables/useAppearance')['setWallpaper']
   const shallowReactive: typeof import('vue')['shallowReactive']
   const shallowReadonly: typeof import('vue')['shallowReadonly']
   const shallowRef: typeof import('vue')['shallowRef']
   const storeToRefs: typeof import('pinia')['storeToRefs']
+  const textColor: typeof import('../composables/useAppearance')['textColor']
   const themeColors: typeof import('../composables/useAppConfig')['themeColors']
   const toRaw: typeof import('vue')['toRaw']
   const toRef: typeof import('vue')['toRef']
@@ -70,6 +77,7 @@ declare global {
   const triggerRef: typeof import('vue')['triggerRef']
   const unref: typeof import('vue')['unref']
   const useAppConfig: typeof import('../composables/useAppConfig')['useAppConfig']
+  const useAppearance: typeof import('../composables/useAppearance')['useAppearance']
   const useAttrs: typeof import('vue')['useAttrs']
   const useAuth: typeof import('../composables/useAuth')['useAuth']
   const useCssModule: typeof import('vue')['useCssModule']
@@ -90,11 +98,13 @@ declare global {
   const useRouter: typeof import('vue-router')['useRouter']
   const useSafeHtml: typeof import('../composables/useSafeHtml')['useSafeHtml']
   const useSlots: typeof import('vue')['useSlots']
+  const useSqlConsole: typeof import('../composables/useSqlConsole')['useSqlConsole']
   const useStorage: typeof import('@vueuse/core')['useStorage']
   const useTemplateRef: typeof import('vue')['useTemplateRef']
   const useToast: typeof import('../composables/useToast')['useToast']
   const useToggle: typeof import('@vueuse/core')['useToggle']
   const useWindowSize: typeof import('@vueuse/core')['useWindowSize']
+  const wallpaperId: typeof import('../composables/useAppearance')['wallpaperId']
   const watch: typeof import('vue')['watch']
   const watchEffect: typeof import('vue')['watchEffect']
   const watchPostEffect: typeof import('vue')['watchPostEffect']
@@ -108,6 +118,9 @@ declare global {
   // @ts-ignore
   export type { ThemeColor } from '../composables/useAppConfig'
   import('../composables/useAppConfig')
+  // @ts-ignore
+  export type { AppTheme, Wallpaper } from '../composables/useAppearance'
+  import('../composables/useAppearance')
 }
 
 // for vue template auto import
@@ -116,6 +129,7 @@ declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
+    readonly WALLPAPERS: UnwrapRef<typeof import('../composables/useAppearance')['WALLPAPERS']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly colors: UnwrapRef<typeof import('../composables/useAppConfig')['colors']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
@@ -129,7 +143,9 @@ declare module 'vue' {
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
     readonly getCurrentInstance: UnwrapRef<typeof import('vue')['getCurrentInstance']>
     readonly getCurrentScope: UnwrapRef<typeof import('vue')['getCurrentScope']>
+    readonly glassAlpha: UnwrapRef<typeof import('../composables/useAppearance')['glassAlpha']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
+    readonly initAppearance: UnwrapRef<typeof import('../composables/useAppearance')['initAppearance']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
     readonly isAuthenticated: UnwrapRef<typeof import('../composables/useAuth')['isAuthenticated']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
@@ -166,11 +182,15 @@ declare module 'vue' {
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly sanitizeHtml: UnwrapRef<typeof import('../composables/useSafeHtml')['sanitizeHtml']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
+    readonly setGlassAlpha: UnwrapRef<typeof import('../composables/useAppearance')['setGlassAlpha']>
     readonly setMapStoreSuffix: UnwrapRef<typeof import('pinia')['setMapStoreSuffix']>
+    readonly setTextColor: UnwrapRef<typeof import('../composables/useAppearance')['setTextColor']>
+    readonly setWallpaper: UnwrapRef<typeof import('../composables/useAppearance')['setWallpaper']>
     readonly shallowReactive: UnwrapRef<typeof import('vue')['shallowReactive']>
     readonly shallowReadonly: UnwrapRef<typeof import('vue')['shallowReadonly']>
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
+    readonly textColor: UnwrapRef<typeof import('../composables/useAppearance')['textColor']>
     readonly themeColors: UnwrapRef<typeof import('../composables/useAppConfig')['themeColors']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>
@@ -179,6 +199,7 @@ declare module 'vue' {
     readonly triggerRef: UnwrapRef<typeof import('vue')['triggerRef']>
     readonly unref: UnwrapRef<typeof import('vue')['unref']>
     readonly useAppConfig: UnwrapRef<typeof import('../composables/useAppConfig')['useAppConfig']>
+    readonly useAppearance: UnwrapRef<typeof import('../composables/useAppearance')['useAppearance']>
     readonly useAttrs: UnwrapRef<typeof import('vue')['useAttrs']>
     readonly useAuth: UnwrapRef<typeof import('../composables/useAuth')['useAuth']>
     readonly useCssModule: UnwrapRef<typeof import('vue')['useCssModule']>
@@ -198,11 +219,13 @@ declare module 'vue' {
     readonly useRouter: UnwrapRef<typeof import('vue-router')['useRouter']>
     readonly useSafeHtml: UnwrapRef<typeof import('../composables/useSafeHtml')['useSafeHtml']>
     readonly useSlots: UnwrapRef<typeof import('vue')['useSlots']>
+    readonly useSqlConsole: UnwrapRef<typeof import('../composables/useSqlConsole')['useSqlConsole']>
     readonly useStorage: UnwrapRef<typeof import('@vueuse/core')['useStorage']>
     readonly useTemplateRef: UnwrapRef<typeof import('vue')['useTemplateRef']>
     readonly useToast: UnwrapRef<typeof import('../composables/useToast')['useToast']>
     readonly useToggle: UnwrapRef<typeof import('@vueuse/core')['useToggle']>
     readonly useWindowSize: UnwrapRef<typeof import('@vueuse/core')['useWindowSize']>
+    readonly wallpaperId: UnwrapRef<typeof import('../composables/useAppearance')['wallpaperId']>
     readonly watch: UnwrapRef<typeof import('vue')['watch']>
     readonly watchEffect: UnwrapRef<typeof import('vue')['watchEffect']>
     readonly watchPostEffect: UnwrapRef<typeof import('vue')['watchPostEffect']>

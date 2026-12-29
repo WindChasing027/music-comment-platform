@@ -103,6 +103,18 @@
           </tbody>
         </table>
       </div>
+      <SqlSnippet
+        class="m-3 mb-2"
+        :sql="targetUpsertSql"
+        op="INSERT"
+        label="添加目标 —— 白名单写入（INSERT ... ON DUPLICATE KEY UPDATE）"
+      />
+      <SqlSnippet
+        class="m-3 mt-0"
+        :sql="targetDeleteSql"
+        op="DELETE"
+        label="移除目标 —— 级联清除评论/快照/任务（事务）"
+      />
     </Widget>
 
     <!-- 定时采集设置 -->
@@ -249,6 +261,12 @@
           </small>
         </BAlert>
       </div>
+      <SqlSnippet
+        class="m-3 mb-2"
+        :sql="batchCollectSql"
+        op="INSERT"
+        label="立即采集 —— 批量登记（search_history + crawl_task，来源 manual）"
+      />
     </Widget>
 
     <!-- 任务状态机（含逐页日志下钻） -->
@@ -389,6 +407,12 @@
           </tbody>
         </table>
       </div>
+      <SqlSnippet
+        class="m-3 mb-2"
+        :sql="taskLogSql"
+        op="SELECT"
+        label="查询 —— 任务状态机 / 逐页日志（crawl_task / crawl_log）"
+      />
     </Widget>
 
     <!-- 移除目标二次确认 -->
@@ -461,9 +485,59 @@
 <script setup lang="ts">
 import { ref, computed, reactive, onMounted } from 'vue'
 import Widget from '@/components/Widget/Widget.vue'
+import SqlSnippet from '@/components/SqlSnippet/SqlSnippet.vue'
 import { musicApi, type CrawlTaskRow, type CrawlTargetRow, type OverviewRow } from '@/api/music'
 import * as mock from './mock'
 import { useToast } from '@/composables/useToast'
+
+// —— 与后端实际执行语句逐字对应（app.py）——
+
+// 添加目标：POST /api/crawl/targets 的 upsert（重复添加即重新激活）
+const targetUpsertSql = `INSERT INTO crawl_target (thread_id, resource_type, name) VALUES (%s,%s,%s)
+ON DUPLICATE KEY UPDATE is_active=1, name=COALESCE(VALUES(name), name);
+-- name 先经 /api/crawl/meta 实时抓取资源元信息补齐，失败则置 NULL`
+
+// 移除目标：DELETE /api/crawl/targets/<id> 的事务级联清除（_purge_target_data）
+const targetDeleteSql = `-- 事务内依次执行（autocommit=False，成功 commit / 失败 rollback）：
+DELETE cs FROM comment_snapshot cs
+  JOIN comment c ON c.comment_id = cs.comment_id WHERE c.thread_id=%s;
+UPDATE comment SET reply_to_id = NULL
+  WHERE reply_to_id IN (SELECT comment_id FROM
+    (SELECT comment_id FROM comment WHERE thread_id=%s) x);   -- 先断回复外键，防 1451
+DELETE FROM comment WHERE thread_id=%s;
+DELETE FROM keyword_count WHERE thread_id=%s;
+DELETE FROM stats_daily WHERE thread_id=%s;
+DELETE FROM crawl_cursor WHERE thread_id=%s;
+DELETE cl FROM crawl_log cl JOIN crawl_task t ON t.task_id = cl.task_id WHERE t.thread_id=%s;
+DELETE FROM crawl_task WHERE thread_id=%s;
+DELETE FROM search_history WHERE target_type=%s AND target_id=%s;
+-- 歌单/歌曲：DELETE playlist_song / playlist 或 song；
+-- 最后重算用户冗余统计并清理零评论用户：
+UPDATE user u LEFT JOIN (...) a ON a.user_id = u.user_id
+  SET u.comment_count = COALESCE(a.n, 0), ... ;
+DELETE FROM user WHERE comment_count = 0 AND liked_received_total = 0;
+
+DELETE FROM crawl_target WHERE target_id=%s;   -- 事务外最后移除白名单行`
+
+// 手动批量采集：POST /api/crawl/batch，先记搜索历史再建任务，来源标记 manual
+const batchCollectSql = `INSERT INTO search_history (target_type, target_id) VALUES (%s,%s);
+INSERT INTO crawl_task (thread_id, task_type, status, trigger_source)
+  VALUES (%s,'incremental','pending','manual');
+-- 后台线程执行采集；完成/失败时更新状态机：
+UPDATE crawl_task SET status='success', total_pages=%s, done_pages=%s,
+  comment_count=%s, finished_at=NOW(3) WHERE task_id=%s;
+UPDATE crawl_task SET status='failed', error_msg=%s, finished_at=NOW(3) WHERE task_id=%s;
+-- 逐页日志由采集端写入：
+INSERT INTO crawl_log (task_id,page_no,got_count,status,elapsed_ms)
+  VALUES (%s,%s,%s,'ok',%s);`
+
+// 任务状态机与逐页日志：GET /api/crawl/tasks、/api/crawl/logs
+const taskLogSql = `SELECT task_id, thread_id, task_type, status, trigger_source,
+       total_pages, done_pages, comment_count, started_at, finished_at, error_msg
+FROM crawl_task ORDER BY task_id DESC LIMIT 30;
+
+SELECT log_id, task_id, page_no, got_count, status, message, elapsed_ms, created_at
+FROM crawl_log WHERE task_id=%s ORDER BY page_no;`
 
 interface LogRow {
   log_id: number
@@ -704,8 +778,13 @@ onMounted(async () => {
 
 .log-row td {
   padding: 0.5rem 0.75rem;
-  background: var(--input-bg, #3c4a8f) !important;
+  // 与玻璃卡片同源：底色随「玻璃拟态透明度」滑块缩放 + 磨砂（0 = 全透压壁纸）
+  background: color-mix(in srgb, var(--input-bg, #3c4a8f)
+      calc(var(--glass-alpha, 0.55) * 100%), transparent) !important;
+  -webkit-backdrop-filter: blur(calc(var(--glass-alpha, 0.55) * 26px)) saturate(150%);
+  backdrop-filter: blur(calc(var(--glass-alpha, 0.55) * 26px)) saturate(150%);
   color: var(--input-text, #e9ebf8) !important;
+  border-radius: 8px;
 }
 
 .log-row .table,
