@@ -66,20 +66,6 @@ const BREADCRUMB_MAP: Record<string, { text: string; to?: string }[]> = {
     { text: '用户与采集' },
     { text: '采集任务管理' },
   ],
-  '/app/profile': [
-    { text: '账户' },
-    { text: '用户基本信息' },
-  ],
-  '/app/profile/edit': [
-    { text: '账户' },
-    { text: '用户基本信息', to: '/app/profile' },
-    { text: '编辑资料' },
-  ],
-  '/app/profile/change-password': [
-    { text: '账户' },
-    { text: '用户基本信息', to: '/app/profile' },
-    { text: '修改密码' },
-  ],
 }
 
 const breadcrumbs = computed(() => {

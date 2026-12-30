@@ -10,11 +10,6 @@ const ReplyTreePage = () => import('@/pages/Music/ReplyTree.vue')
 const IpMapPage = () => import('@/pages/Music/IpMap.vue')
 const TasksPage = () => import('@/pages/Music/Tasks.vue')
 
-// 个人资料（账户下拉「用户基本信息」入口）
-const ProfilePage = () => import('@/pages/Profile/Profile.vue')
-const EditProfilePage = () => import('@/pages/Profile/EditProfile/EditProfile.vue')
-const ChangePasswordPage = () => import('@/pages/Profile/ChangePassword/ChangePassword.vue')
-
 // 认证 / 错误页
 const Login = () => import('@/pages/Login/Login.vue')
 const Register = () => import('@/pages/Register/Register.vue')
@@ -51,10 +46,6 @@ const routes: RouteRecordRaw[] = [
       { path: 'main/ip-map', name: 'IpMapPage', component: IpMapPage },
       // ============ 用户与采集 ============
       { path: 'crawl/tasks', name: 'TasksPage', component: TasksPage },
-      // ============ 个人资料 ============
-      { path: 'profile', name: 'ProfilePage', component: ProfilePage },
-      { path: 'profile/edit', name: 'EditProfilePage', component: EditProfilePage },
-      { path: 'profile/change-password', name: 'ChangePasswordPage', component: ChangePasswordPage },
     ],
   },
   {

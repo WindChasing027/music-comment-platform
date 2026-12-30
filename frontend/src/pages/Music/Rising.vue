@@ -217,11 +217,19 @@ watch(filterSelected, () => {
 const barOption = computed(() => ({
   tooltip: { trigger: 'axis' },
   grid: { left: 130, right: 32, top: 16, bottom: 32 },
-  xAxis: { type: 'value', name: '点赞/小时' },
+  xAxis: {
+    type: 'value',
+    name: '点赞/小时',
+    axisLabel: { color: '#f2f4f8' },
+    nameTextStyle: { color: '#f2f4f8' },
+    splitLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
+  },
   yAxis: {
     type: 'category',
     inverse: true,
     data: rows.value.map((r) => r.user_nickname),
+    // 用户名（纵轴类目标签）白色，适配深色玻璃卡
+    axisLabel: { color: '#f2f4f8' },
   },
   series: [{
     type: 'bar',
