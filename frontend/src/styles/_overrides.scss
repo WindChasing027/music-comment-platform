@@ -1200,42 +1200,6 @@ $slider-handle-size: 26px;
   }
 }
 
-@include checkbox-variant('.abc-checkbox-default', theme-color('default'));
-@include radio-variant('.abc-radio-default', theme-color('default'));
-
-////// CK Editor ///////
-.ck.ck-toolbar {
-  background: theme-color('default') !important;
-  border-width: $input-border-width !important;
-}
-
-.ck.ck-button {
-  color: $text-color !important;
-}
-
-.ck.ck-button:not(.ck-disabled):hover,
-a.ck.ck-button:not(.ck-disabled):hover {
-  background: rgba(0, 0, 0, 0.2) !important;
-}
-
-.ck.ck-button.ck-on,
-a.ck.ck-button.ck-on {
-  background: rgba(0, 0, 0, 0.4) !important;
-
-  &:hover {
-    background: rgba(0, 0, 0, 0.5) !important;
-  }
-}
-
-.ck.ck-editor__main > .ck-editor__editable {
-  background: $input-bg !important;
-  border-width: $input-border-width !important;
-}
-
-.ck.ck-toolbar__separator {
-  display: none;
-}
-
 ////////// ApexCharts ///////////
 .apexcharts-menu {
   background: $dark;

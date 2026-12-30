@@ -11,20 +11,7 @@ export default defineConfig({
 
     // Auto-import Vue composables and APIs
     AutoImport({
-      imports: [
-        'vue',
-        'vue-router',
-        'pinia',
-        {
-          '@vueuse/core': [
-            'useDark',
-            'useToggle',
-            'useStorage',
-            'useWindowSize',
-            'useEventListener',
-          ],
-        },
-      ],
+      imports: ['vue', 'vue-router', 'pinia'],
       dirs: ['./src/composables'],
       dts: './src/types/auto-imports.d.ts',
       vueTemplate: true,
@@ -90,6 +77,6 @@ export default defineConfig({
   },
 
   optimizeDeps: {
-    include: ['vue', 'vue-router', 'pinia', 'axios', '@vueuse/core'],
+    include: ['vue', 'vue-router', 'pinia', 'axios'],
   },
 })

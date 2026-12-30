@@ -116,9 +116,6 @@ declare global {
   export type { Component, Slot, Slots, ComponentPublicInstance, ComputedRef, DirectiveBinding, ExtractDefaultPropTypes, ExtractPropTypes, ExtractPublicPropTypes, InjectionKey, PropType, Ref, MaybeRef, MaybeRefOrGetter, VNode, WritableComputedRef } from 'vue'
   import('vue')
   // @ts-ignore
-  export type { ThemeColor } from '../composables/useAppConfig'
-  import('../composables/useAppConfig')
-  // @ts-ignore
   export type { AppTheme, Wallpaper } from '../composables/useAppearance'
   import('../composables/useAppearance')
 }
@@ -131,7 +128,6 @@ declare module 'vue' {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly WALLPAPERS: UnwrapRef<typeof import('../composables/useAppearance')['WALLPAPERS']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
-    readonly colors: UnwrapRef<typeof import('../composables/useAppConfig')['colors']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createPinia: UnwrapRef<typeof import('pinia')['createPinia']>
@@ -190,22 +186,16 @@ declare module 'vue' {
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
     readonly textColor: UnwrapRef<typeof import('../composables/useAppearance')['textColor']>
-    readonly themeColors: UnwrapRef<typeof import('../composables/useAppConfig')['themeColors']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>
     readonly toRefs: UnwrapRef<typeof import('vue')['toRefs']>
     readonly toValue: UnwrapRef<typeof import('vue')['toValue']>
     readonly triggerRef: UnwrapRef<typeof import('vue')['triggerRef']>
     readonly unref: UnwrapRef<typeof import('vue')['unref']>
-    readonly useAppConfig: UnwrapRef<typeof import('../composables/useAppConfig')['useAppConfig']>
     readonly useAppearance: UnwrapRef<typeof import('../composables/useAppearance')['useAppearance']>
     readonly useAttrs: UnwrapRef<typeof import('vue')['useAttrs']>
     readonly useCssModule: UnwrapRef<typeof import('vue')['useCssModule']>
     readonly useCssVars: UnwrapRef<typeof import('vue')['useCssVars']>
-    readonly useDark: UnwrapRef<typeof import('@vueuse/core')['useDark']>
-    readonly useDebounce: UnwrapRef<typeof import('../composables/useDebounce')['useDebounce']>
-    readonly useDebounceFn: UnwrapRef<typeof import('../composables/useDebounce')['useDebounceFn']>
-    readonly useEventListener: UnwrapRef<typeof import('@vueuse/core')['useEventListener']>
     readonly useId: UnwrapRef<typeof import('vue')['useId']>
     readonly useIsDesktop: UnwrapRef<typeof import('../composables/useMediaQuery')['useIsDesktop']>
     readonly useIsMobile: UnwrapRef<typeof import('../composables/useMediaQuery')['useIsMobile']>
@@ -218,11 +208,8 @@ declare module 'vue' {
     readonly useSafeHtml: UnwrapRef<typeof import('../composables/useSafeHtml')['useSafeHtml']>
     readonly useSlots: UnwrapRef<typeof import('vue')['useSlots']>
     readonly useSqlConsole: UnwrapRef<typeof import('../composables/useSqlConsole')['useSqlConsole']>
-    readonly useStorage: UnwrapRef<typeof import('@vueuse/core')['useStorage']>
     readonly useTemplateRef: UnwrapRef<typeof import('vue')['useTemplateRef']>
     readonly useToast: UnwrapRef<typeof import('../composables/useToast')['useToast']>
-    readonly useToggle: UnwrapRef<typeof import('@vueuse/core')['useToggle']>
-    readonly useWindowSize: UnwrapRef<typeof import('@vueuse/core')['useWindowSize']>
     readonly wallpaperId: UnwrapRef<typeof import('../composables/useAppearance')['wallpaperId']>
     readonly watch: UnwrapRef<typeof import('vue')['watch']>
     readonly watchEffect: UnwrapRef<typeof import('vue')['watchEffect']>

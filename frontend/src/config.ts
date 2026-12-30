@@ -1,22 +1,5 @@
 // 课设后端：Flask 监听 5000，dev 走 vite 代理 /api → http://localhost:5000
 const baseURLApi = "/api"
-const redirectUrl = "http://localhost:3000/"
-
-export const colors = {
-  blue: '#3979f6',
-  green: '#47822B',
-  orange: '#da9734',
-  red: '#c93c3c',
-  purple: '#a700ae',
-  dark: '#040620',
-  teal: '#4179CF',
-  pink: '#e671b8',
-  gray: '#d6dee5',
-  default: '#474D84',
-  textColor: '#b4b5bf',
-  gridLineColor: '#040620',
-  white: '#fff',
-} as const
 
 export const themeColors = [
   ['dark', '#333964'],
@@ -30,17 +13,6 @@ export const themeColors = [
 export type ThemeColor = typeof themeColors[number][0]
 
 export default {
-  colors,
-  themeColors,
-  hostApi: 'http://localhost',
-  portApi: 5000,
   baseURLApi,
-  redirectUrl,
-  remote: "https://sing-generator-node.herokuapp.com",
-  isBackend: import.meta.env.VITE_BACKEND === 'true',
-  auth: {
-    email: 'admin@flatlogic.com',
-    password: 'password'
-  },
-  googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || 'AIzaSyB7OXmzfQYua_1LEhRdqsoYzyJOPh9hGLg',
+  themeColors,
 }

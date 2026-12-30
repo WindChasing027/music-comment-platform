@@ -23,7 +23,7 @@
       "@api/*": ["./src/api/*"],
       "@types/*": ["./src/types/*"]
     },
-    "types": ["vite/client", "vitest/globals"]
+    "types": ["vite/client"]
   },
   "include": ["src/**/*", "src/**/*.vue"],
   "exclude": ["node_modules", "dist"]

@@ -46,7 +46,6 @@ declare module 'vue' {
     Sidebar: typeof import('./../components/Sidebar/Sidebar.vue')['default']
     SqlConsole: typeof import('./../components/SqlConsole/SqlConsole.vue')['default']
     SqlSnippet: typeof import('./../components/SqlSnippet/SqlSnippet.vue')['default']
-    Trend: typeof import('./../components/Trend/Trend.vue')['default']
     Widget: typeof import('./../components/Widget/Widget.vue')['default']
   }
 }
