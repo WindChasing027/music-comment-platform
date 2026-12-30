@@ -2,12 +2,10 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLayoutStore } from '@/store/layout'
-import { useAuthStore } from '@/store/auth'
 import ResourceFilter from './ResourceFilter.vue'
 
 const route = useRoute()
 const layoutStore = useLayoutStore()
-const authStore = useAuthStore()
 
 const sidebarClose = computed(() => layoutStore.sidebarStatic)
 
@@ -22,10 +20,6 @@ function switchSidebarMethod() {
     layoutStore.changeSidebarActive(paths.join('/') as unknown as number)
   }
 }
-
-function logoutUser() {
-  authStore.logoutUser()
-}
 </script>
 
 <template>
@@ -35,12 +29,6 @@ function logoutUser() {
   >
     <BNavbarNav class="navbar-nav-mobile ms-auto">
       <ResourceFilter />
-      <BNavItem
-        class="d-md-down-none"
-        @click="logoutUser"
-      >
-        <i class="fa fa-power-off px-1" />
-      </BNavItem>
       <BNavItem
         class="d-md-none"
         @click="switchSidebarMethod"

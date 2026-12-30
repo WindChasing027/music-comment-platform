@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
-import { useAuthStore } from './store/auth'
+import { initAppearance } from '@/composables/useAppearance'
 
-const authStore = useAuthStore()
-
-onMounted(async () => {
-  await authStore.initialize()
+// 应用挂载后初始化外观（壁纸/透明度/字色）
+onMounted(() => {
+  initAppearance()
 })
 </script>
 

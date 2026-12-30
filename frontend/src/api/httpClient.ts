@@ -53,9 +53,9 @@ class HttpClient {
       (response: AxiosResponse) => response,
       (error) => {
         if (error.response?.status === 401) {
-          // Clear token and redirect to login
+          // Clear token and reload (无登录体系：仅清凭证避免脏状态)
           localStorage.removeItem('token')
-          window.location.href = '/login'
+          window.location.href = '/'
         }
 
         const apiError: ApiError = {

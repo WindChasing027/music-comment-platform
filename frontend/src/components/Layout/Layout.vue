@@ -7,7 +7,6 @@ import Sidebar from '@/components/Sidebar/Sidebar.vue'
 import Header from '@/components/Header/Header.vue'
 import Helper from '@/components/Helper/Helper.vue'
 import SqlConsole from '@/components/SqlConsole/SqlConsole.vue'
-import { initAppearance } from '@/composables/useAppearance'
 
 import './Layout.scss'
 
@@ -88,9 +87,6 @@ const breadcrumbs = computed(() => {
 onMounted(() => {
   // Initialize theme from store (reads localStorage and syncs store state)
   layoutStore.initializeTheme()
-
-  // 玻璃主题 + 壁纸：读出上次的壁纸与透明度并落到 <html>
-  initAppearance()
 
   if (content.value) {
     content.value.addEventListener('animationend', () => {

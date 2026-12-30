@@ -11,24 +11,12 @@ const IpMapPage = () => import('@/pages/Music/IpMap.vue')
 const TasksPage = () => import('@/pages/Music/Tasks.vue')
 
 // 认证 / 错误页
-const Login = () => import('@/pages/Login/Login.vue')
-const Register = () => import('@/pages/Register/Register.vue')
 const ErrorPage = () => import('@/pages/Error/Error.vue')
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/app/main/analytics' },
   { path: '/app', redirect: '/app/main/analytics' },
   { path: '/app/main', redirect: '/app/main/analytics' },
-  {
-    path: '/login',
-    name: 'Login',
-    component: Login,
-  },
-  {
-    path: '/register',
-    name: 'Register',
-    component: Register,
-  },
   {
     path: '/error',
     name: 'Error',

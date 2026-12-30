@@ -147,7 +147,6 @@ declare module 'vue' {
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly initAppearance: UnwrapRef<typeof import('../composables/useAppearance')['initAppearance']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
-    readonly isAuthenticated: UnwrapRef<typeof import('../composables/useAuth')['isAuthenticated']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
@@ -201,7 +200,6 @@ declare module 'vue' {
     readonly useAppConfig: UnwrapRef<typeof import('../composables/useAppConfig')['useAppConfig']>
     readonly useAppearance: UnwrapRef<typeof import('../composables/useAppearance')['useAppearance']>
     readonly useAttrs: UnwrapRef<typeof import('vue')['useAttrs']>
-    readonly useAuth: UnwrapRef<typeof import('../composables/useAuth')['useAuth']>
     readonly useCssModule: UnwrapRef<typeof import('vue')['useCssModule']>
     readonly useCssVars: UnwrapRef<typeof import('vue')['useCssVars']>
     readonly useDark: UnwrapRef<typeof import('@vueuse/core')['useDark']>
