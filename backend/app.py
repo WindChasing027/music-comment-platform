@@ -7,7 +7,6 @@ app.py —— 网易云音乐评论分析与热度洞察平台 · Flask 后端
 """
 import json
 import queue
-import re
 import threading
 import time
 import datetime as dt
@@ -101,16 +100,6 @@ def clean(row: dict | None):
 
 def rows_clean(rows):
     return [clean(r) for r in rows]
-
-
-def parse_json_fields(row, *fields):
-    for f in fields:
-        if isinstance(row.get(f), str):
-            try:
-                row[f] = json.loads(row[f])
-            except (ValueError, TypeError):
-                pass
-    return row
 
 
 # ====================== 1. 总览 ======================
@@ -260,7 +249,6 @@ def reply_tree(comment_id):
     root = None
     order = [r["comment_id"] for r in rows]
     # 按行序挂树：父节点一定先于子节点出现
-    raw = {r["comment_id"]: r for r in rows}
     # 需要父指针，重新查一遍带 reply_to_id 的结果
     rows2 = q("""
         WITH RECURSIVE reply_cte AS (
@@ -318,64 +306,6 @@ def reply_hot():
                     "per_page": per_page, "rows": rows_clean(rows)})
 
 
-# ====================== 5. 口碑四象限（动态阈值） ======================
-@app.get("/api/quadrant")
-def quadrant():
-    rows = q("""
-        SELECT v.thread_id,
-               COALESCE(p.name, s.name, v.thread_id) AS name,
-               v.avg_sentiment AS x, v.comment_count AS y,
-               v.heat_score AS heat, v.liked_total AS liked_total
-        FROM v_resource_overview v
-        LEFT JOIN playlist p ON p.playlist_id = v.resource_id AND v.resource_type = 'playlist'
-        LEFT JOIN song s     ON s.song_id     = v.resource_id AND v.resource_type = 'song'
-    """)
-    rows = rows_clean(rows)
-    xs = [r["x"] for r in rows if r["x"] is not None]
-    ys = sorted(r["y"] for r in rows)
-    sent_th = round(sum(xs) / len(xs), 4) if xs else 0.5
-    n = len(ys)
-    vol_th = ys[n // 2] if n else 0
-    return jsonify({"sentiment_threshold": sent_th, "volume_threshold": vol_th, "points": rows})
-
-
-# ====================== 6. 词云 ======================
-@app.get("/api/wordcloud/<thread_id>")
-def wordcloud(thread_id):
-    if thread_id == "_":
-        rows = q("SELECT keyword AS name, SUM(freq) AS value FROM keyword_count "
-                 "GROUP BY keyword ORDER BY value DESC LIMIT 60")
-    else:
-        rows = q("SELECT keyword AS name, SUM(freq) AS value FROM keyword_count "
-                 "WHERE thread_id = %s GROUP BY keyword ORDER BY value DESC LIMIT 60", (thread_id,))
-    for r in rows:
-        r["value"] = int(r["value"])
-    return jsonify(rows)
-
-
-# ====================== 7. 情绪河流图 ======================
-@app.get("/api/river/<thread_id>")
-def river(thread_id):
-    if thread_id != "_":
-        where = "WHERE thread_id = %s AND sentiment_score IS NOT NULL"
-        args = (thread_id,)
-    else:
-        where = "WHERE sentiment_score IS NOT NULL"
-        args = ()  # 空元组仍会触发 pymysql 的 %% → % 还原
-    rows = q(f"""
-        SELECT DATE_FORMAT(comment_time, '%%Y-%%m') AS month,
-               CASE WHEN sentiment_score >= 0.2 THEN '正面'
-                    WHEN sentiment_score <= -0.2 THEN '负面'
-                    ELSE '中性' END AS bucket,
-               COUNT(*) AS value
-        FROM comment
-        {where}
-          AND comment_time >= NOW() - INTERVAL 24 MONTH
-        GROUP BY month, bucket ORDER BY month
-    """, args)
-    return jsonify(rows_clean(rows))
-
-
 # ====================== 8. 属地分布 ======================
 @app.get("/api/ip-dist")
 def ip_dist():
@@ -415,45 +345,12 @@ def concert_potential():
     return jsonify(rows_clean(rows))
 
 
-# ====================== 9. 用户画像分层 ======================
-@app.get("/api/user-profile")
-def user_profile():
-    rows = q("""
-        SELECT * FROM v_user_profile
-        ORDER BY liked_received_total DESC LIMIT 60
-    """)
-    out = []
-    for r in rows:
-        r = clean(r)
-        # 分层规则（MiniMax 建议的类 RFM 口径）
-        if (r["avg_content_len"] or 99) < 10 and (r["liked_received_total"] or 0) < 10 \
-                and (r["avg_sentiment"] or 0) < 0.15:
-            tier = "疑似水军"
-        elif (r["liked_received_total"] or 0) > 1000 or \
-                ((r["comment_count"] or 0) > 20 and (r["avg_sentiment"] or 0) > 0.35):
-            tier = "铁粉"
-        elif (r["comment_count"] or 0) >= 10:
-            tier = "活跃用户"
-        else:
-            tier = "普通用户"
-        r["tier"] = tier
-        out.append(r)
-    return jsonify(out)
-
-
 # ====================== 10. 采集任务 / 游标 / 日志 ======================
 @app.get("/api/crawl/tasks")
 def crawl_tasks():
     rows = q("SELECT task_id, thread_id, task_type, status, trigger_source, total_pages, done_pages, "
              "comment_count, started_at, finished_at, error_msg "
              "FROM crawl_task ORDER BY task_id DESC LIMIT 30")
-    return jsonify(rows_clean(rows))
-
-
-@app.get("/api/crawl/cursors")
-def crawl_cursors():
-    rows = q("SELECT thread_id, parent_comment_id, last_cursor, last_page, status, updated_at "
-             "FROM crawl_cursor ORDER BY thread_id")
     return jsonify(rows_clean(rows))
 
 
@@ -595,16 +492,6 @@ def crawl_target_remove(target_id):
     return jsonify({"ok": True, "purged": thread_id})
 
 
-def _run_real_crawl(task_id: int, thread_id: str, source: str = "manual", pages: int = 3):
-    """真实采集：后台线程执行 netease.run（状态机/逐页日志/拉链维护均在采集端完成）"""
-    from crawler import netease
-    try:
-        netease.run(thread_id, pages=pages, source=source, task_id=task_id)
-    except Exception as e:
-        exe("UPDATE crawl_task SET status='failed', error_msg=%s, finished_at=NOW(3) "
-            "WHERE task_id=%s", (str(e)[:500], task_id))
-
-
 def _auto_crawl_tick():
     """定时采集：扫描全部白名单目标，source=auto"""
     from crawler import netease
@@ -667,160 +554,7 @@ def crawl_schedule_set():
     return jsonify({"ok": True, "enabled": enabled, "schedule_time": stime, "pages_per_target": pages})
 
 
-@app.post("/api/crawl")
-def create_task():
-    body = request.get_json(silent=True) or {}
-    thread_id = body.get("thread_id", "")
-    if not thread_id:
-        return jsonify({"ok": False, "message": "thread_id 非法"}), 400
-    # 只采白名单内的资源（采集目标管理页维护）
-    if not q1("SELECT 1 FROM crawl_target WHERE thread_id=%s AND is_active=1", (thread_id,)):
-        return jsonify({"ok": False, "message": "该资源不在采集目标白名单，请先在「采集目标管理」中添加"}), 400
-    # 手动真实采集前先写入搜索历史（TTL 缓存入口）
-    ttype = "playlist" if thread_id.startswith("A_PL") else "song"
-    rid = thread_id.rsplit("_", 1)[-1]
-    exe("INSERT INTO search_history (target_type, target_id) VALUES (%s,%s)", (ttype, int(rid)))
-    task_id = exe(
-        "INSERT INTO crawl_task (thread_id, task_type, status, trigger_source) "
-        "VALUES (%s,'incremental','pending','manual')", (thread_id,))
-    threading.Thread(target=_run_real_crawl, args=(task_id, thread_id), daemon=True).start()
-    return jsonify({"ok": True, "task_id": task_id})
-
-
-# ====================== 11. 搜索历史（TTL 缓存） ======================
-@app.get("/api/history")
-def history():
-    rows = q("""
-        SELECT h.id, h.target_type, h.target_id, h.keyword,
-               COALESCE(p.name, s.name, h.keyword) AS name,
-               COALESCE(p.last_crawled_at, s.last_crawled_at) AS last_crawled_at,
-               h.searched_at,
-               (COALESCE(p.last_crawled_at, s.last_crawled_at) >= NOW() - INTERVAL 24 HOUR) AS is_fresh
-        FROM search_history h
-        LEFT JOIN playlist p ON h.target_type='playlist' AND p.playlist_id = h.target_id
-        LEFT JOIN song s     ON h.target_type='song'     AND s.song_id     = h.target_id
-        ORDER BY h.searched_at DESC LIMIT 20
-    """)
-    return jsonify(rows_clean(rows))
-
-
-# ====================== 12. 指标/维度字典（下钻构建器） ======================
-METRIC_DICT = [
-    {"key": "comment_count", "name": "评论量", "source": "comment 表 GROUP BY thread_id",
-     "dims": ["thread_id", "date", "hour", "province"]},
-    {"key": "liked_total", "name": "点赞总量", "source": "comment 表 SUM(liked_count)",
-     "dims": ["thread_id", "date"]},
-    {"key": "avg_sentiment", "name": "平均情感分",
-     "source": "comment 表 AVG(sentiment_score)（词典+规则打标）",
-     "dims": ["thread_id", "date", "bucket"]},
-    {"key": "pos_ratio", "name": "正面占比", "source": "SUM(score>=0.2)/COUNT(已打标)",
-     "dims": ["thread_id", "date"]},
-    {"key": "heat_score", "name": "热度指数",
-     "source": "stats_daily 物化表 0.4·LN(1+评论量)+0.3·LN(1+点赞)+0.3·正面占比",
-     "dims": ["thread_id", "date"]},
-    {"key": "likes_per_hour", "name": "点赞增速", "source": "v_rising_comments 拉链表 LAG 窗口函数",
-     "dims": ["thread_id"]},
-    {"key": "reply_total", "name": "被回复数", "source": "comment 自引用 JOIN（idx_reply 索引）",
-     "dims": ["thread_id"]},
-    {"key": "late_night_ratio", "name": "深夜评论占比", "source": "v_user_profile 0-5 点占比",
-     "dims": ["user_id"]},
-]
-DIMENSION_DICT = [
-    {"key": "thread_id", "name": "资源（歌单/歌曲）"},
-    {"key": "date", "name": "按天"},
-    {"key": "month", "name": "按月"},
-    {"key": "hour", "name": "时段（0-23 点）"},
-    {"key": "province", "name": "IP 属地省份"},
-    {"key": "bucket", "name": "情感桶（正面/中性/负面）"},
-    {"key": "user_tier", "name": "用户分层"},
-]
-
-
-@app.get("/api/query/metrics")
-def query_metrics():
-    return jsonify(METRIC_DICT)
-
-
-@app.get("/api/query/dimensions")
-def query_dimensions():
-    return jsonify(DIMENSION_DICT)
-
-
-# ====================== 13. EXPLAIN 索引优化实验 ======================
-DEMO_SQL = ("SELECT DATE(comment_time) d, COUNT(*) cnt FROM comment "
-            "WHERE thread_id='R_SO_4_1851652156' AND comment_time BETWEEN '2026-01-01' AND '2026-12-31' "
-            "GROUP BY DATE(comment_time)")
-
-
-def _extract_cost(plan_json: dict) -> float:
-    """兼容 MySQL 8.0（query_block.cost_info）与 9.x（query_plan 树 estimated_total_cost）"""
-    qb = plan_json.get("query_block")
-    if qb and "cost_info" in qb:
-        return float(qb["cost_info"]["query_cost"])
-
-    costs: list[float] = []
-
-    def walk(node):
-        if isinstance(node, dict):
-            if node.get("estimated_total_cost") is not None:
-                costs.append(float(node["estimated_total_cost"]))
-            for v in node.values():
-                walk(v)
-        elif isinstance(node, list):
-            for v in node:
-                walk(v)
-
-    walk(plan_json.get("query_plan"))
-    return max(costs) if costs else 0.0
-
-
-def _explain(sql: str) -> dict:
-    plan = q("EXPLAIN " + sql)[0]
-    cost_row = q("EXPLAIN FORMAT=JSON " + sql)[0]
-    plan_json = json.loads(cost_row["EXPLAIN"])
-    cost = _extract_cost(plan_json)
-    t0 = time.perf_counter()
-    q(sql)
-    elapsed = round((time.perf_counter() - t0) * 1000, 2)
-    if plan.get("key") is None and plan.get("type") is None and "EXPLAIN" in plan:
-        # MySQL 9.x：traditional EXPLAIN 输出树形文本（单列 EXPLAIN）
-        tree = plan["EXPLAIN"]
-        m_key = re.search(r"using (idx_\w+)", tree)
-        m_rows = re.search(r"rows=([\d.]+)", tree)
-        return {"key": m_key.group(1) if m_key else None,
-                "type": "index" if m_key else "ALL",
-                "rows": int(float(m_rows.group(1))) if m_rows else 0,
-                "filtered": 100.0, "extra": tree.splitlines()[-1].strip()[:160],
-                "cost": cost, "elapsed_ms": elapsed}
-    # MySQL 8.0：tabular EXPLAIN
-    return {"key": plan.get("key"), "type": plan.get("type"), "rows": int(plan.get("rows") or 0),
-            "filtered": float(plan.get("filtered") or 0), "extra": plan.get("Extra"),
-            "cost": cost, "elapsed_ms": elapsed}
-
-
-@app.get("/api/explain")
-def explain_lab():
-    before_sql = DEMO_SQL.replace(
-        "FROM comment", "FROM comment IGNORE INDEX (idx_thread_time, idx_thread_liked, idx_hot)", 1)
-    return jsonify({
-        "query": DEMO_SQL,
-        "before": _explain(before_sql),
-        "after": _explain(DEMO_SQL),
-    })
-
-
-# ====================== 14. 审计日志 ======================
-@app.get("/api/audit")
-def audit():
-    rows = q("SELECT audit_id, table_name, op_type, row_pk, old_data, new_data, changed_at "
-             "FROM audit_log ORDER BY changed_at DESC LIMIT 50")
-    rows = rows_clean(rows)
-    for r in rows:
-        parse_json_fields(r, "old_data", "new_data")
-    return jsonify(rows)
-
-
-# ====================== 15. 数据库运行日志（SQL 控制台） ======================
+# ====================== 11. 数据库运行日志（SQL 控制台） ======================
 @app.get("/api/db-logs")
 def db_logs_page():
     limit = min(int(request.args.get("limit", 150)), 600)

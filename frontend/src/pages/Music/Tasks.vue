@@ -495,7 +495,7 @@ import { useToast } from '@/composables/useToast'
 // 添加目标：POST /api/crawl/targets 的 upsert（重复添加即重新激活）
 const targetUpsertSql = `INSERT INTO crawl_target (thread_id, resource_type, name) VALUES (%s,%s,%s)
 ON DUPLICATE KEY UPDATE is_active=1, name=COALESCE(VALUES(name), name);
--- name 先经 /api/crawl/meta 实时抓取资源元信息补齐，失败则置 NULL`
+-- name 由后端调用采集端 fetch_resource_meta 实时抓取资源元信息补齐，失败则置 NULL`
 
 // 移除目标：DELETE /api/crawl/targets/<id> 的事务级联清除（_purge_target_data）
 const targetDeleteSql = `-- 事务内依次执行（autocommit=False，成功 commit / 失败 rollback）：

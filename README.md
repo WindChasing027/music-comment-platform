@@ -89,10 +89,6 @@ bash backend/start.sh   # 自动判断 MySQL/后端/前端状态并拉起
 | 演唱会选址潜力榜 | `comment` 按省份 GROUP BY → 潜力指数（与热度指数同口径）→ `/api/concert-potential` |
 | SQL 运行日志控制台 | `q/q1/exe` 统一执行层 → `db_trace` 环形缓冲 → `/api/db-logs`（分页/统计/SSE）→ 前端终端窗口 |
 
-> 后端另预留三个接口（可用但暂未配前端页面）：口碑四象限 `/api/quadrant`
-> （`v_resource_overview` + 动态均值/中位数阈值）、EXPLAIN 索引优化实验 `/api/explain`
-> （`IGNORE INDEX` vs `idx_thread_time` 真实执行计划对比）、用户画像分层 `/api/user-profile`。
-
 ## 四、真实采集（可选）
 
 ```bash
@@ -100,8 +96,8 @@ export MUSIC_U=<你的网易云音乐登录 Cookie 值>   # 严禁硬编码入�
 python3 backend/crawler/netease.py A_PL_0_2933222749 --pages 3
 ```
 
-无凭证时前端「采集任务」页的 `POST /api/crawl` 走模拟状态机（pending→running→success，
-写日志、更新 TTL 缓存），不影响演示完整性。
+无凭证时后端接口会因缺少 Cookie 失败，前端自动回退 mock 演示数据，页面照常可演示；
+真实采集通过「采集任务管理」页添加白名单目标后手动/定时触发。
 
 ## 五、常见问题
 

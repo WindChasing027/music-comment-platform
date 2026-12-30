@@ -1,6 +1,6 @@
 /**
  * 音乐评论分析平台 API 层
- * 对齐详细设计的 12 个 Flask 接口；后端不可用时自动回退 mock 数据，
+ * 只声明前端页面实际调用的接口；后端不可用时自动回退 mock 数据，
  * 前端可独立演示，联调阶段无需改动页面代码。
  */
 import { httpClient } from '@/api'
@@ -70,9 +70,6 @@ export const musicApi = {
   /** 采集任务列表 */
   crawlTasks: () => withFallback('crawl/tasks', mock.crawlTasks),
 
-  /** 采集游标 */
-  crawlCursors: () => withFallback('crawl/cursors', mock.crawlCursors),
-
   /** 采集日志（task_id 传入时查该任务的逐页日志） */
   crawlLogs: (taskId?: number) =>
     withFallback('crawl/logs', taskId ? [] : mock.crawlLogs, { task_id: taskId }),
@@ -98,22 +95,6 @@ export const musicApi = {
   /** 保存定时采集配置 */
   saveCrawlSchedule: (payload: { enabled: boolean; schedule_time: string; pages_per_target: number }) =>
     httpClient.post('crawl/schedule', payload).catch(() => ({ ok: true, mocked: true })),
-
-  /** 建采集任务（手动真实采集） */
-  createTask: (payload: { thread_id: string; task_type: 'full' | 'incremental' }) =>
-    httpClient.post('crawl', payload).catch(() => ({ ok: true, mocked: true })),
-
-  /** 指标字典 */
-  metricDict: () => withFallback('query/metrics', mock.metricDict),
-
-  /** 维度字典 */
-  dimensionDict: () => withFallback('query/dimensions', mock.dimensionDict),
-
-  /** EXPLAIN 实验结果 */
-  explain: () => withFallback('explain', mock.explainResult),
-
-  /** 审计日志 */
-  auditLog: () => withFallback('audit', mock.auditLog),
 }
 
 export type { OverviewRow, RisingRow, ReplyNode, CrawlTaskRow, CrawlTargetRow, ConcertPotentialRow } from '@/pages/Music/mock'

@@ -250,13 +250,6 @@ export const crawlTasks: CrawlTaskRow[] = [
   { task_id: 9, thread_id: 'A_PL_0_2933222749', task_type: 'full', status: 'pending', total_pages: null, done_pages: 0, comment_count: 0, started_at: null, finished_at: null, error_msg: null },
 ]
 
-export const crawlCursors = [
-  { thread_id: 'A_PL_0_2933222749', last_cursor: 'eJxLUtJyrDI2yQAArv0Exw==', last_page: 30, status: 'incomplete' },
-  { thread_id: 'R_SO_4_186016', last_cursor: 'eJxLUtKwNDIwMQAAq9gEyQ==', last_page: 12, status: 'incomplete' },
-  { thread_id: 'A_PL_0_7487805161', last_cursor: '', last_page: 0, status: 'complete' },
-  { thread_id: 'R_SO_4_25906124', last_cursor: 'eJxLK83MSM1T8AIAqyQF0g==', last_page: 5, status: 'incomplete' },
-]
-
 export const crawlLogs = [
   { log_id: 401, task_id: 13, page_no: 7, got_count: 20, status: 'ok', message: null, elapsed_ms: 812, created_at: '2026-01-05 10:21:52' },
   { log_id: 400, task_id: 13, page_no: 6, got_count: 20, status: 'ok', message: null, elapsed_ms: 744, created_at: '2026-01-05 10:21:40' },
@@ -266,38 +259,3 @@ export const crawlLogs = [
   { log_id: 396, task_id: 13, page_no: 2, got_count: 20, status: 'ok', message: null, elapsed_ms: 688, created_at: '2026-01-05 10:20:44' },
 ]
 
-// ---------- 指标字典（GET /api/query 的元数据） ----------
-export const metricDict = [
-  { key: 'comment_count', name: '评论量', source: 'comment 表 GROUP BY thread_id', dims: ['thread_id', 'date', 'hour', 'province'] },
-  { key: 'liked_total', name: '点赞总量', source: 'comment 表 SUM(liked_count)', dims: ['thread_id', 'date'] },
-  { key: 'avg_sentiment', name: '平均情感分', source: 'comment 表 AVG(sentiment_score)（词典+规则打标）', dims: ['thread_id', 'date', 'bucket'] },
-  { key: 'pos_ratio', name: '正面占比', source: 'SUM(score>=0.2)/COUNT(已打标)', dims: ['thread_id', 'date'] },
-  { key: 'heat_score', name: '热度指数', source: 'stats_daily 物化表 0.4·LN(1+评论量)+0.3·LN(1+点赞)+0.3·正面占比', dims: ['thread_id', 'date'] },
-  { key: 'likes_per_hour', name: '点赞增速', source: 'v_rising_comments 拉链表 LAG 窗口函数', dims: ['thread_id'] },
-  { key: 'reply_total', name: '被回复数', source: 'comment 自引用 JOIN（idx_reply 索引）', dims: ['thread_id'] },
-  { key: 'late_night_ratio', name: '深夜评论占比', source: 'v_user_profile 0-5 点占比', dims: ['user_id'] },
-]
-
-export const dimensionDict = [
-  { key: 'thread_id', name: '资源（歌单/歌曲）' },
-  { key: 'date', name: '按天' },
-  { key: 'month', name: '按月' },
-  { key: 'hour', name: '时段（0-23 点）' },
-  { key: 'province', name: 'IP 属地省份' },
-  { key: 'bucket', name: '情感桶（正面/中性/负面）' },
-  { key: 'user_tier', name: '用户分层' },
-]
-
-// ---------- EXPLAIN 实验（GET /api/explain） ----------
-export const explainResult = {
-  query: "SELECT DATE(comment_time) d, COUNT(*) cnt FROM comment WHERE thread_id='A_PL_0_2933222749' AND comment_time BETWEEN '2025-01-01' AND '2025-12-31' GROUP BY DATE(comment_time)",
-  before: { key: null, type: 'ALL', rows: 1250341, filtered: 33.2, extra: 'Using where; Using temporary; Using filesort', cost: 253188.42, elapsed_ms: 1846 },
-  after: { key: 'idx_thread_time', type: 'range', rows: 38214, filtered: 100, extra: 'Using index condition', cost: 9012.77, elapsed_ms: 73 },
-}
-
-// ---------- 审计日志（audit_log） ----------
-export const auditLog = [
-  { audit_id: 908, table_name: 'comment', op_type: 'UPDATE', row_pk: 26696801, old_data: { liked_count: 88002 }, new_data: { liked_count: 91267 }, changed_at: '2026-01-04 21:02:11' },
-  { audit_id: 907, table_name: 'comment', op_type: 'UPDATE', row_pk: 26696669, old_data: { liked_count: 4210 }, new_data: { liked_count: 5873 }, changed_at: '2026-01-05 01:01:40' },
-  { audit_id: 906, table_name: 'comment', op_type: 'UPDATE', row_pk: 26697012, old_data: { liked_count: 980 }, new_data: { liked_count: 1547 }, changed_at: '2026-01-05 09:01:02' },
-]

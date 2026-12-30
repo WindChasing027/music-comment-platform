@@ -247,10 +247,23 @@ const trendOption = computed(() => {
   const dates = ids.length ? trendMap.value[ids[0]].dates : []
   return {
     tooltip: { trigger: 'axis' },
-    legend: { type: 'scroll', top: 0 },
+    // 图例与坐标轴文字白色，适配深色玻璃卡片
+    legend: { type: 'scroll', top: 0, textStyle: { color: '#f2f4f8' } },
     grid: { left: 48, right: 56, top: 48, bottom: 32 },
-    xAxis: { type: 'category', data: dates },
-    yAxis: [{ type: 'value', name: '热度指数' }],
+    xAxis: {
+      type: 'category',
+      data: dates,
+      axisLabel: { color: '#f2f4f8' },
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: '热度指数',
+        axisLabel: { color: '#f2f4f8' },
+        nameTextStyle: { color: '#f2f4f8' },
+        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.12)' } },
+      },
+    ],
     series: ids.map((id) => ({
       name: rows.value.find((r) => r.thread_id === id)?.name ?? id,
       type: 'line',
@@ -264,8 +277,12 @@ const trendOption = computed(() => {
 
 const donutOption = computed(() => ({
   tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
-  // 图例 ≤8 个直接平铺全显示，超过 8 个才启用翻页式图例
-  legend: { bottom: 0, type: displayedRows.value.length > 8 ? 'scroll' : 'plain' },
+  // 图例 ≤8 个直接平铺全显示，超过 8 个才启用翻页式图例；文字白色适配深色玻璃卡
+  legend: {
+    bottom: 0,
+    type: displayedRows.value.length > 8 ? 'scroll' : 'plain',
+    textStyle: { color: '#f2f4f8' },
+  },
   series: [{
     type: 'pie',
     radius: ['40%', '62%'],

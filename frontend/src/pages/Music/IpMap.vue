@@ -80,7 +80,7 @@
               </thead>
               <tbody>
                 <template
-                  v-for="(row, i) in potentialTop5"
+                  v-for="(row, i) in potentialTop15"
                   :key="row.ip_location"
                 >
                   <tr
@@ -219,7 +219,8 @@ const topList = computed(() =>
 )
 
 // 潜力指数：与热度指数同口径 0.4·LN(1+评论量) + 0.3·LN(1+点赞) + 0.3·正面占比
-const potentialTop5 = computed(() =>
+// 展示 Top 15，与右侧「Top 15 省份」榜单对齐
+const potentialTop15 = computed(() =>
   potential.value
     .map((r) => ({
       ...r,
@@ -228,10 +229,10 @@ const potentialTop5 = computed(() =>
         + 0.3 * Number(r.pos_ratio),
     }))
     .sort((a, b) => b.score - a.score)
-    .slice(0, 5),
+    .slice(0, 15),
 )
 
-const maxScore = computed(() => potentialTop5.value[0]?.score || 1)
+const maxScore = computed(() => potentialTop15.value[0]?.score || 1)
 
 function pctOfScore(score: number): number {
   return Math.round((score / maxScore.value) * 100)
